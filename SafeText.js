@@ -1,0 +1,219 @@
+// Track titles, artist names, and player names arrive from other programs.
+// Anything shown in the bar, a tooltip, or the iPod screen goes through here
+// so markup is not left for a text item to interpret.
+
+function plain(value, maxLen) {
+  var s = String(value == null ? "" : value)
+  s = s.replace(/[\u0000-\u001f\u007f]/g, " ")
+  s = s.replace(/[<>&]/g, "")
+  s = s.replace(/\s+/g, " ").trim()
+  var cap = maxLen > 0 ? maxLen : 180
+  if (s.length > cap) s = s.slice(0, cap).trim()
+  return s
+}
+
+function barClip(value, maxLen) {
+  var s = plain(value, 200)
+  var cap = maxLen > 0 ? maxLen : 36
+  if (s.length <= cap) return s
+  return s.slice(0, cap - 1).trim() + "…"
+}
+
+// MPRIS art is a local file or an https URL. Anything else is dropped.
+function artUrl(value) {
+  var s = String(value == null ? "" : value).trim()
+  if (!s || s.length > 2048) return ""
+  if (s.indexOf("file:") === 0 || s.indexOf("https://") === 0 || s.indexOf("http://") === 0) return s
+  return ""
+}
+
+// A local path magick can read.
+function artPath(url) {
+  var s = String(url || "")
+  if (s.indexOf("file://") !== 0) return ""
+  var rest = s.slice("file://".length)
+  if (rest.indexOf("localhost") === 0) rest = rest.slice("localhost".length)
+  if (rest.charAt(0) !== "/") return ""
+  try { rest = decodeURIComponent(rest) } catch (e) { return "" }
+  if (rest.indexOf("\0") !== -1 || rest.indexOf("\n") !== -1) return ""
+  return rest
+}
+
+// A validated http(s) URL that curl can fetch and pipe into magick.
+function remoteArtUrl(url) {
+  var s = String(url || "").trim()
+  if (!s || s.length > 2048) return ""
+  if (s.indexOf("https://") !== 0 && s.indexOf("http://") !== 0) return ""
+  if (/[\u0000-\u0020\u007f]/.test(s)) return ""
+  return s
+}
+
+function magickPixels(text) {
+  var pixels = []
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length && pixels.length < 1024 * 4; i++) {
+    var match = lines[i].match(/\((\d+),(\d+),(\d+)/)
+    if (!match) continue
+    pixels.push(Number(match[1]), Number(match[2]), Number(match[3]), 255)
+  }
+  if (pixels.length < 25 * 4) return null
+  return pixels
+}
+
+// Quickshell reports seconds. A length past a day is microseconds.
+function playerTimes(rawPos, rawLen) {
+  var pos = Number(rawPos)
+  var len = Number(rawLen)
+  if (!isFinite(pos) || pos < 0) pos = 0
+  if (!isFinite(len) || len < 0) len = 0
+  var micro = len > 86400 || pos > 86400
+  var scale = micro ? 1000000 : 1
+  return { micro: micro, position: pos / scale, length: len / scale }
+}
+
+function clock(seconds) {
+  var s = Math.floor(Number(seconds) || 0)
+  if (!isFinite(s) || s < 0) s = 0
+  var m = Math.floor(s / 60)
+  var r = s % 60
+  return m + ":" + (r < 10 ? "0" : "") + r
+}
+
+function row(value) {
+  if (!value || typeof value !== "object") return null
+  var title = plain(value.title, 180)
+  if (!title) return null
+  return {
+    title: title,
+    artist: plain(value.artist, 180),
+    player: plain(value.player, 80)
+  }
+}
+
+function parseRecent(text) {
+  var data
+  try { data = JSON.parse(String(text || "")) } catch (e) { return [] }
+  if (!Array.isArray(data)) return []
+  var out = []
+  for (var i = 0; i < data.length && out.length < 20; i++) {
+    var item = row(data[i])
+    if (item) out.push(item)
+  }
+  return out
+}
+
+function sameRecent(a, b) {
+  if (!a || !b || a.length !== b.length) return false
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].title !== b[i].title || a[i].artist !== b[i].artist || a[i].player !== b[i].player) return false
+  }
+  return true
+}
+
+function placeEntry(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  var nx = Number(value.nx)
+  var ny = Number(value.ny)
+  if (!isFinite(nx) || !isFinite(ny)) return null
+  if (nx < -0.25 || nx > 1.25 || ny < -0.25 || ny > 1.25) return null
+  return { nx: nx, ny: ny }
+}
+
+// Where the iPod body sits, as a fraction of each screen. A bad file, a bad
+// screen name, or a fraction that cannot be a position yields nothing.
+function parsePlace(text, screenName) {
+  var key = String(screenName || "")
+  if (!key || key.length > 64) return null
+  var data
+  try { data = JSON.parse(String(text || "")) } catch (e) { return null }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null
+  if (!data.screens || typeof data.screens !== "object" || Array.isArray(data.screens)) return null
+  return placeEntry(data.screens[key])
+}
+
+// Merge one screen into the saved document. Other screens stay. At most eight
+// screens are kept, and the one just written is always one of them.
+function placeDocument(existingText, screenName, nx, ny) {
+  var key = String(screenName || "")
+  var entry = placeEntry({ nx: nx, ny: ny })
+  if (!key || key.length > 64 || !entry) return null
+  entry.nx = Math.round(entry.nx * 10000) / 10000
+  entry.ny = Math.round(entry.ny * 10000) / 10000
+  var data = {}
+  try {
+    var parsed = JSON.parse(String(existingText || ""))
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed
+  } catch (e) { data = {} }
+  var screens = {}
+  var previous = data.screens
+  if (previous && typeof previous === "object" && !Array.isArray(previous)) {
+    var names = Object.keys(previous)
+    for (var i = 0; i < names.length; i++) {
+      var name = names[i]
+      if (name === key || name.length > 64) continue
+      var kept = placeEntry(previous[name])
+      if (kept) screens[name] = { nx: Math.round(kept.nx * 10000) / 10000, ny: Math.round(kept.ny * 10000) / 10000 }
+    }
+  }
+  var stale = Object.keys(screens)
+  while (stale.length > 7) {
+    delete screens[stale[0]]
+    stale = Object.keys(screens)
+  }
+  screens[key] = entry
+  return JSON.stringify({ screens: screens })
+}
+
+// Keep the iPod body on the screen. x and y are the body's top-left.
+function clampBody(x, y, screenW, screenH, bodyW, bodyH, margin) {
+  var m = Math.max(0, Number(margin) || 0)
+  var maxX = Math.max(m, Number(screenW) - Number(bodyW) - m)
+  var maxY = Math.max(m, Number(screenH) - Number(bodyH) - m)
+  var bx = Number(x)
+  var by = Number(y)
+  if (!isFinite(bx)) bx = m
+  if (!isFinite(by)) by = m
+  return {
+    x: Math.max(m, Math.min(bx, maxX)),
+    y: Math.max(m, Math.min(by, maxY))
+  }
+}
+
+function remember(list, entry) {
+  var next = row(entry)
+  var kept = []
+  var src = Array.isArray(list) ? list : []
+  if (!next) {
+    for (var j = 0; j < src.length && kept.length < 20; j++) {
+      var keep = row(src[j])
+      if (keep) kept.push(keep)
+    }
+    return kept
+  }
+  for (var i = 0; i < src.length && kept.length < 19; i++) {
+    var item = row(src[i])
+    if (!item) continue
+    if (item.title === next.title && item.player === next.player) continue
+    kept.push(item)
+  }
+  return [next].concat(kept)
+}
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    plain: plain,
+    barClip: barClip,
+    artUrl: artUrl,
+    artPath: artPath,
+    remoteArtUrl: remoteArtUrl,
+    magickPixels: magickPixels,
+    playerTimes: playerTimes,
+    clock: clock,
+    parseRecent: parseRecent,
+    sameRecent: sameRecent,
+    parsePlace: parsePlace,
+    placeDocument: placeDocument,
+    clampBody: clampBody,
+    remember: remember
+  }
+}

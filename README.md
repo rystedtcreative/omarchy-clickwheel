@@ -1,0 +1,122 @@
+# ClickWheel
+
+A nostalgic now playing bar widget for [Omarchy](https://omarchy.org).
+
+The bar shows the current track inside a semi-transparent pill tinted from the album art (or a music note when idle). Click it to open ClickWheel: album art, track info, a scrubbable progress bar, and a tactile click wheel for playback, volume, players, and recently played tracks.
+
+![ClickWheel on the Omarchy desktop](preview.png)
+
+## Demo
+
+| In action | Close-up |
+| --- | --- |
+| ![ClickWheel demo](assets/demo.gif) | ![ClickWheel close-up](assets/clickwheel-closeup.png) |
+
+Full-resolution recording: [`assets/demo.mp4`](assets/demo.mp4)
+
+### Bar readout
+
+![ClickWheel tinted bar pill](assets/bar-pill.png)
+
+## Features
+
+- **Click-wheel controls** — Center or bottom plays/pauses, left and right skip tracks, and `MENU` opens or steps back through the menu.
+- **Rotary volume & menu navigation** — Drag in a circle on the wheel (or scroll over it) to adjust system volume in 5% steps on Now Playing, or to scroll through menus.
+- **Dynamic album-art shell** — Samples the dominant vibrant hue from local or remote (`http`/`https`) album art to anodize the player shell and tint the bar pill. Falls back to your Omarchy theme when disabled or when no cover is available.
+- **Players & Recently Played** — Switch between active MPRIS players, browse your last 20 played tracks, seek back 15s / ahead 30s (or click/drag directly on the progress bar), and jump to Omarchy's audio output panel.
+- **Draggable & persistent placement** — Drag ClickWheel by its status bar or metallic bezel to place it anywhere on the screen; it remembers its position per monitor.
+- **Always on Top mode** — Keep ClickWheel pinned above other windows until you dismiss it from the bar or with a keybinding.
+- **Omarchy-native** — Follows `omarchy toggle animations`, supports both horizontal and vertical bars, and works with transparent bars.
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/rystedtcreative/omarchy-clickwheel.git --enable
+```
+
+You can also install it from the Omarchy menu under **Setup → Plugins → Add**.
+
+> **Note:** Omarchy shell plugins run as unsandboxed QML inside `omarchy-shell`. Review the source before enabling.
+
+### Bar placement
+
+ClickWheel defaults to the `centerEnd` bar section. To place or move it manually:
+
+```bash
+omarchy bar put io.github.rystedtcreative.clickwheel --section centerEnd
+```
+
+### Optional keybinding
+
+To toggle ClickWheel from anywhere, add a binding to `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + CTRL + M", "ClickWheel", "omarchy-shell -q io.github.rystedtcreative.clickwheel toggle")
+```
+
+Supported IPC actions: `open`, `close`, `show`, `hide`, and `toggle`.
+
+## Controls
+
+### Bar widget
+
+| Input | Action |
+| --- | --- |
+| Left-click | Open or close ClickWheel |
+| Right-click | Play / pause |
+| Middle-click | Next track |
+| Scroll wheel | Previous / next track |
+
+### ClickWheel popup
+
+| Input | Action |
+| --- | --- |
+| Center button / bottom (`▶❙❙`) | Play / pause (or select item in a menu) |
+| Left (`|◀◀`) / Right (`▶▶|`) | Previous / next track |
+| Top (`MENU`) | Open menu, go back, or return to Now Playing |
+| Circular drag / scroll on wheel | Adjust system volume (Now Playing) or scroll menu items |
+| Click / drag progress bar | Seek within the current track (when supported by the player) |
+| Drag status bar or outer bezel | Reposition ClickWheel on the current monitor |
+
+## Settings
+
+Settings can be toggled directly inside ClickWheel under **MENU → Settings**, or configured in `~/.config/omarchy/shell.json`:
+
+```json
+{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "alwaysOnTop": false }
+```
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `dynamicColor` | boolean | `true` | Color the anodized shell and bar pill from the current album art |
+| `alwaysOnTop` | boolean | `false` | Keep ClickWheel open until dismissed from the bar or keybinding |
+
+## Dependencies
+
+- **Omarchy 4.5 / 4.6+** (`omarchy-shell` / Quickshell with MPRIS, PipeWire, and UPower services)
+- **ImageMagick (`magick`)** and **`curl`** *(optional)* — used only for sampling colors from local and remote album art when `dynamicColor` is enabled. Without them, ClickWheel cleanly falls back to your Omarchy theme colors.
+
+State files are stored locally under `~/.local/state/omarchy/`:
+- `clickwheel-recent.json` — recently played tracks (up to 20 entries)
+- `clickwheel-place.json` — saved per-monitor widget positions
+
+## Update & Remove
+
+```bash
+# Update to the latest version
+omarchy plugin update io.github.rystedtcreative.clickwheel
+
+# Disable and remove
+omarchy plugin remove io.github.rystedtcreative.clickwheel
+```
+
+## Development & Validation
+
+```bash
+omarchy plugin validate .
+node clickwheel.test.js
+```
+
+## License
+
+[MIT](LICENSE)

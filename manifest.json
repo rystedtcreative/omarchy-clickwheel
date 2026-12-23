@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.rystedtcreative.clickwheel",
+  "name": "ClickWheel",
+  "version": "1.0.0",
+  "author": "rystedtcreative",
+  "license": "MIT",
+  "description": "A nostalgic now playing widget for Omarchy: a bar readout and click-wheel popup for playback, volume, players, and recent tracks.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "ClickWheel",
+    "description": "A nostalgic now playing widget. The click wheel adjusts volume or navigates the menu.",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "defaults": { "dynamicColor": true, "alwaysOnTop": false },
+    "schema": [
+      {
+        "key": "dynamicColor",
+        "type": "boolean",
+        "label": "Color the shell from the album art",
+        "defaultValue": true
+      },
+      {
+        "key": "alwaysOnTop",
+        "type": "boolean",
+        "label": "Keep ClickWheel open until dismissed from the bar or keybinding",
+        "defaultValue": false
+      }
+    ]
+  }
+}
