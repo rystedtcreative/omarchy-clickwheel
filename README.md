@@ -8,13 +8,15 @@ The bar shows the current track inside a semi-transparent pill tinted from the a
 
 ## Demo
 
-| In action | Close-up |
+| Opening & playback | Volume & menu navigation |
 | --- | --- |
-| ![ClickWheel demo](assets/demo.gif) | ![ClickWheel close-up](assets/clickwheel-closeup.png) |
+| ![ClickWheel opening and playback](assets/demo.gif) | ![ClickWheel volume control and menu navigation](assets/volume-and-menu.gif) |
 
-Full-resolution recording: [`assets/demo.mp4`](assets/demo.mp4)
+Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/volume-and-menu.mp4`](assets/volume-and-menu.mp4)
 
-### Bar readout
+### Close-up & bar readout
+
+![ClickWheel close-up](assets/clickwheel-closeup.png)
 
 ![ClickWheel tinted bar pill](assets/bar-pill.png)
 
@@ -54,7 +56,7 @@ To toggle ClickWheel from anywhere, add a binding to `~/.config/hypr/bindings.lu
 o.bind("SUPER + CTRL + M", "ClickWheel", "omarchy-shell -q io.github.rystedtcreative.clickwheel toggle")
 ```
 
-Supported IPC actions: `open`, `close`, `show`, `hide`, and `toggle`.
+Supported IPC actions: `open`, `close`, `show`, `hide`, `toggle`, `press <menu|play|prev|next|center>`, and `step <1|-1>`.
 
 ## Controls
 

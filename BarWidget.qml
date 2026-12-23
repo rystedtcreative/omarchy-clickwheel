@@ -692,6 +692,12 @@ BarWidget {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  Timer {
+    id: ipcPressTimer
+    interval: 140
+    onTriggered: clickWheel.markHeld("")
+  }
+
   ShellIpc {
     target: "io.github.rystedtcreative.clickwheel"
     function open(): void { root.open() }
@@ -699,6 +705,19 @@ BarWidget {
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
+    function press(zone: string): void {
+      if (zone !== "menu" && zone !== "play" && zone !== "prev" && zone !== "next" && zone !== "center") return
+      if (!root.popupOpen) root.open()
+      clickWheel.markHeld(zone)
+      ipcPressTimer.restart()
+      root.onWheelZone(zone)
+    }
+    function step(direction: int): void {
+      var dir = direction > 0 ? 1 : (direction < 0 ? -1 : 0)
+      if (dir === 0) return
+      if (!root.popupOpen) root.open()
+      root.onWheelStep(dir)
+    }
   }
 
   component PlaceDragArea: MouseArea {
@@ -1513,6 +1532,7 @@ BarWidget {
           PlaceDragArea { anchors.fill: parent }
 
           Wheel {
+            id: clickWheel
             anchors.centerIn: parent
             diameter: Math.max(Style.space(112), Math.min(parent.width - Style.space(42), parent.height - Style.space(26)))
             fontFamily: root.ipodFont
