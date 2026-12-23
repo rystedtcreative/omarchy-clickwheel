@@ -48,6 +48,21 @@ function remoteArtUrl(url) {
   return s
 }
 
+// Local covers are always eligible. Remote covers need the opt-in setting.
+function artAllowed(url, remoteArtwork) {
+  if (artPath(url) !== "") return true
+  return remoteArtwork === true && remoteArtUrl(url) !== ""
+}
+
+// Stable cache name for one cover URL. Not a security hash; the decoder
+// still checks the file before anything displays it.
+function artCacheKey(url) {
+  var s = String(url || "")
+  var h = 5381
+  for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
+  return ("00000000" + h.toString(16)).slice(-8)
+}
+
 function magickPixels(text) {
   var pixels = []
   var lines = String(text || "").split("\n")
@@ -206,6 +221,8 @@ if (typeof module !== "undefined") {
     artUrl: artUrl,
     artPath: artPath,
     remoteArtUrl: remoteArtUrl,
+    artAllowed: artAllowed,
+    artCacheKey: artCacheKey,
     magickPixels: magickPixels,
     playerTimes: playerTimes,
     clock: clock,

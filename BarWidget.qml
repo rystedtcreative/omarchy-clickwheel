@@ -84,6 +84,10 @@ BarWidget {
     var value = setting("alwaysOnTop", false)
     return value === true || value === "true" || value === 1
   }
+  readonly property bool remoteArtwork: {
+    var value = setting("remoteArtwork", false)
+    return value === true || value === "true" || value === 1
+  }
   readonly property color themeShell: {
     var accent = Commons.Color.accent
     var background = Commons.Color.background
@@ -110,13 +114,23 @@ BarWidget {
   property bool historyReady: false
   property string notedTrack: ""
   property string sampledPath: ""
+  property string displayArt: ""
+  property string artSource: ""
+  property bool artPending: false
   property bool colorPending: false
+  property bool remoteNoticeSeen: false
+  property bool noticeReady: false
+  readonly property bool remoteArtHeld: SafeText.remoteArtUrl(safeArt) !== "" && !remoteArtwork
+  readonly property bool showRemoteNotice: popupOpen && screenName === "now" && remoteArtHeld && noticeReady && !remoteNoticeSeen
   property real menuWheelAccum: 0
   property bool scrubbing: false
   property real scrubFraction: 0
 
   readonly property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clickwheel-recent.json"
   readonly property string placePath: Quickshell.env("HOME") + "/.local/state/omarchy/clickwheel-place.json"
+  readonly property string noticePath: Quickshell.env("HOME") + "/.local/state/omarchy/clickwheel-notice.json"
+  readonly property string artCacheDir: Quickshell.env("HOME") + "/.cache/omarchy/clickwheel/art"
+  readonly property string artScript: SafeText.artPath(Qt.resolvedUrl("art-decode.sh").toString())
   readonly property string placeScreen: {
     var window = button && button.QsWindow ? button.QsWindow.window : null
     var screen = window && window.screen ? window.screen : null
@@ -186,6 +200,7 @@ BarWidget {
   ]
   readonly property var settingItems: [
     { label: strings.t("menu.dynamic"), kind: "color", sub: dynamicColor ? strings.t("state.on") : strings.t("state.off") },
+    { label: strings.t("menu.remote"), kind: "remote", sub: remoteArtwork ? strings.t("state.on") : strings.t("state.off") },
     { label: strings.t("menu.top"), kind: "top", sub: alwaysOnTop ? strings.t("state.on") : strings.t("state.off") }
   ]
   readonly property var playerItems: {
@@ -426,6 +441,18 @@ BarWidget {
   }
   function setDynamic(on) { writeSetting("dynamicColor", on) }
   function setAlwaysOnTop(on) { writeSetting("alwaysOnTop", on) }
+  function setRemoteArtwork(on) {
+    writeSetting("remoteArtwork", on)
+    if (on) dismissRemoteNotice()
+    refreshArt()
+  }
+  function dismissRemoteNotice() {
+    if (remoteNoticeSeen) return
+    remoteNoticeSeen = true
+    noticeFile.setText("{\"seen\":true}\n")
+    privProc.command = ["chmod", "600", "--", noticePath]
+    privProc.running = true
+  }
   function goNow() {
     screenName = "now"
     sel = 0
@@ -478,6 +505,7 @@ BarWidget {
     else if (item.kind === "toggle") togglePlay()
     else if (item.kind === "seek") seekBy(item.arg)
     else if (item.kind === "color") setDynamic(!dynamicColor)
+    else if (item.kind === "remote") setRemoteArtwork(!remoteArtwork)
     else if (item.kind === "top") setAlwaysOnTop(!alwaysOnTop)
     else if (item.kind === "recent") raisePlayer()
   }
@@ -502,6 +530,8 @@ BarWidget {
     if (SafeText.sameRecent(next, recent)) return
     recent = next
     historyFile.setText(JSON.stringify(next))
+    privProc.command = ["chmod", "600", "--", historyPath]
+    privProc.running = true
   }
   function onWheelZone(zone) {
     if (zone === "menu") menuPressed()
@@ -509,7 +539,8 @@ BarWidget {
     else if (zone === "prev") goPrevious()
     else if (zone === "next") goNext()
     else if (zone === "center") {
-      if (screenName === "now") togglePlay()
+      if (screenName === "now" && showRemoteNotice) dismissRemoteNotice()
+      else if (screenName === "now") togglePlay()
       else activate(currentItems[Math.max(0, Math.min(currentItems.length - 1, sel))])
     }
   }
@@ -541,17 +572,22 @@ BarWidget {
     if (popupOpen) {
       scrubbing = false
       syncPlayhead()
-      refreshShellColor()
+      refreshArt()
     } else {
       scrubbing = false
     }
   }
   onSafeArtChanged: {
-    if (SafeText.artPath(safeArt) !== "" || SafeText.remoteArtUrl(safeArt) !== "") {
+    if (SafeText.artAllowed(safeArt, remoteArtwork)) {
       artDrop.stop()
-      refreshShellColor()
-    } else if (artLive) artDrop.restart()
+      refreshArt()
+    } else {
+      displayArt = ""
+      artSource = ""
+      if (artLive) artDrop.restart()
+    }
   }
+  onRemoteArtworkChanged: refreshArt()
   onDynamicColorChanged: {
     if (dynamicColor) refreshShellColor()
   }
@@ -559,25 +595,37 @@ BarWidget {
   onTooltipTextChanged: {
     if (barHover.containsMouse && root.bar) root.bar.showTooltip(root, root.tooltipText)
   }
-  Component.onCompleted: refreshShellColor()
+  Component.onCompleted: refreshArt()
+
+  function refreshArt() {
+    var art = safeArt
+    if (!SafeText.artAllowed(art, remoteArtwork) || artScript === "") {
+      displayArt = ""
+      artSource = ""
+      return
+    }
+    if (art === artSource && displayArt !== "") {
+      refreshShellColor()
+      return
+    }
+    var localPath = SafeText.artPath(art)
+    var remoteUrl = localPath === "" ? SafeText.remoteArtUrl(art) : ""
+    var dest = artCacheDir + "/" + SafeText.artCacheKey(art) + ".png"
+    if (localPath !== "") artProc.command = ["bash", artScript, "local", localPath, dest]
+    else if (remoteUrl !== "") artProc.command = ["bash", artScript, "remote", remoteUrl, dest]
+    else return
+    if (artProc.running) {
+      artPending = true
+      return
+    }
+    artProc.running = true
+  }
 
   function refreshShellColor() {
     if (!dynamicColor) return
-    var art = safeArt
-    if (art === "" || (art === sampledPath && artLive)) return
-    var localPath = SafeText.artPath(art)
-    var remoteUrl = localPath === "" ? SafeText.remoteArtUrl(art) : ""
-    if (localPath !== "") {
-      colorProc.command = ["magick", localPath, "-colorspace", "sRGB", "-alpha", "off", "-sample", "16x16!", "txt:-"]
-    } else if (remoteUrl !== "") {
-      colorProc.command = [
-        "sh", "-c",
-        "curl -fsSL --max-time 6 --max-filesize 5242880 --proto =http,https --proto-redir =http,https -- \"$1\" | magick - -colorspace sRGB -alpha off -sample 16x16! txt:-",
-        "_", remoteUrl
-      ]
-    } else {
-      return
-    }
+    var localPath = SafeText.artPath(displayArt)
+    if (localPath === "" || (displayArt === sampledPath && artLive)) return
+    colorProc.command = ["magick", "-limit", "memory", "32MiB", "-limit", "area", "1MP", localPath, "-colorspace", "sRGB", "-alpha", "off", "-sample", "16x16!", "txt:-"]
     if (colorProc.running) {
       colorPending = true
       return
@@ -588,7 +636,7 @@ BarWidget {
   function applyShellSample(output) {
     var pixels = SafeText.magickPixels(output)
     if (!pixels) return false
-    sampledPath = safeArt
+    sampledPath = displayArt
     var count = Math.floor(pixels.length / 4)
     var side = Math.max(1, Math.round(Math.sqrt(count)))
     var rgb = Color.sampleGrid(pixels, side, side)
@@ -599,13 +647,59 @@ BarWidget {
   }
 
   Process {
+    id: artProc
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var path = String(text || "").trim()
+        if (path !== "" && SafeText.artPath("file://" + path) === path) {
+          root.artSource = root.safeArt
+          root.displayArt = "file://" + path
+          root.refreshShellColor()
+        } else if (root.artLive && root.artSource !== root.safeArt) {
+          artDrop.restart()
+        }
+        if (root.artPending) {
+          root.artPending = false
+          root.refreshArt()
+        }
+      }
+    }
+  }
+
+  Process {
+    id: privProc
+    running: false
+  }
+
+  Process {
+    id: historyInit
+    running: true
+    command: ["bash", "-c",
+      "umask 077\n" +
+      "for file in \"$@\"; do\n" +
+      "  mkdir -p -- \"$(dirname -- \"$file\")\" || exit 1\n" +
+      "  if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
+      "  if [[ -f $file ]]; then chmod 600 -- \"$file\"; elif [[ ! -e $file ]]; then : >\"$file\"; chmod 600 -- \"$file\"; fi\n" +
+      "done\n",
+      "clickwheel-private", root.historyPath, root.noticePath]
+    onExited: {
+      root.historyReady = true
+      root.noticeReady = true
+      historyFile.reload()
+      noticeFile.reload()
+    }
+  }
+
+  Process {
     id: colorProc
     running: false
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var ok = root.applyShellSample(text)
-        if (!ok && root.artLive && root.sampledPath !== root.safeArt) artDrop.restart()
+        if (!ok && root.artLive && root.sampledPath !== root.displayArt) artDrop.restart()
         if (root.colorPending) {
           root.colorPending = false
           root.refreshShellColor()
@@ -618,16 +712,24 @@ BarWidget {
 
   FileView {
     id: historyFile
-    path: root.historyPath
+    path: root.historyReady ? root.historyPath : ""
     atomicWrites: true
     watchChanges: false
     printErrors: false
     onLoaded: {
       root.recent = SafeText.parseRecent(text)
-      root.historyReady = true
       root.noteTrack()
     }
     onLoadFailed: root.historyReady = true
+  }
+
+  FileView {
+    id: noticeFile
+    path: root.noticeReady ? root.noticePath : ""
+    atomicWrites: true
+    watchChanges: false
+    printErrors: false
+    onLoaded: root.remoteNoticeSeen = String(text || "").indexOf("\"seen\":true") !== -1 || String(text || "").indexOf("\"seen\": true") !== -1
   }
 
   FileView {
@@ -666,7 +768,7 @@ BarWidget {
     id: artDrop
     interval: 3000
     repeat: false
-    onTriggered: if (SafeText.artPath(root.safeArt) === "" && SafeText.remoteArtUrl(root.safeArt) === "") root.artLive = false
+    onTriggered: if (!SafeText.artAllowed(root.safeArt, root.remoteArtwork)) root.artLive = false
   }
 
   Connections {
@@ -1063,13 +1165,55 @@ BarWidget {
 
               Image {
                 anchors.fill: parent
-                visible: root.screenName === "now" && root.safeArt !== ""
+                visible: root.screenName === "now" && root.displayArt !== ""
                 // Keep the art loaded while the iPod is put away, so the
                 // screen isn't black for the first frames of the slide-out.
-                source: root.safeArt
+                source: root.displayArt
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 cache: true
+                sourceSize.width: 512
+                sourceSize.height: 512
+              }
+
+              Rectangle {
+                visible: root.showRemoteNotice
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.topMargin: statusBar.height
+                anchors.margins: Style.space(8)
+                height: remoteNoticeCol.implicitHeight + Style.space(12)
+                radius: Style.space(6)
+                color: "#e6121418"
+                z: 20
+                Column {
+                  id: remoteNoticeCol
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.margins: Style.space(8)
+                  spacing: Style.space(3)
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("notice.remote.title")
+                    color: "#ffffff"
+                    font.family: root.ipodFont
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                    wrapMode: Text.WordWrap
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("notice.remote.body")
+                    color: "#d9ffffff"
+                    font.family: root.ipodFont
+                    font.pixelSize: Style.font.caption
+                    wrapMode: Text.WordWrap
+                  }
+                }
               }
 
               // Classic silver iPod status bar.

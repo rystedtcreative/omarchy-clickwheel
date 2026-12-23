@@ -18,6 +18,13 @@ assert.equal(SafeText.remoteArtUrl("http://example.com/a.jpg"), "http://example.
 assert.equal(SafeText.remoteArtUrl("file:///tmp/a.jpg"), "")
 assert.equal(SafeText.remoteArtUrl("https://example.com/a b.jpg"), "")
 assert.equal(SafeText.remoteArtUrl("javascript:alert(1)"), "")
+assert.equal(SafeText.artAllowed("file:///tmp/art.jpg", false), true)
+assert.equal(SafeText.artAllowed("https://example.com/a.jpg", false), false)
+assert.equal(SafeText.artAllowed("https://example.com/a.jpg", true), true)
+assert.equal(SafeText.artAllowed("javascript:alert(1)", true), false)
+assert.equal(SafeText.artCacheKey("https://example.com/a.jpg"), SafeText.artCacheKey("https://example.com/a.jpg"))
+assert.notEqual(SafeText.artCacheKey("https://example.com/a.jpg"), SafeText.artCacheKey("https://example.com/b.jpg"))
+assert.match(SafeText.artCacheKey("https://example.com/a.jpg"), /^[0-9a-f]{8}$/)
 var sample = "# ImageMagick pixel enumeration: 5,5,0,255,srgb\n"
 for (var n = 0; n < 25; n++) sample += "0,0: (10,20,30)  #0A141E  srgb(10,20,30)\n"
 assert.equal(SafeText.magickPixels(sample).length, 100)

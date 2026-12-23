@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.rystedtcreative.clickwheel",
   "name": "ClickWheel",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "rystedtcreative",
   "license": "MIT",
   "description": "A nostalgic now playing widget for Omarchy: a bar readout and click-wheel popup for playback, volume, players, and recent tracks.",
@@ -14,13 +14,19 @@
     "category": "Media",
     "allowMultiple": false,
     "defaultSection": "centerEnd",
-    "defaults": { "dynamicColor": true, "alwaysOnTop": false },
+    "defaults": { "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false },
     "schema": [
       {
         "key": "dynamicColor",
         "type": "boolean",
         "label": "Color the shell from the album art",
         "defaultValue": true
+      },
+      {
+        "key": "remoteArtwork",
+        "type": "boolean",
+        "label": "Load album covers from the web",
+        "defaultValue": false
       },
       {
         "key": "alwaysOnTop",

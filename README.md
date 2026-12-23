@@ -24,7 +24,8 @@ Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/vol
 
 - **Click-wheel controls** — Center or bottom plays/pauses, left and right skip tracks, and `MENU` opens or steps back through the menu.
 - **Rotary volume & menu navigation** — Drag in a circle on the wheel (or scroll over it) to adjust system volume in 5% steps on Now Playing, or to scroll through menus.
-- **Dynamic album-art shell** — Samples the dominant vibrant hue from local or remote (`http`/`https`) album art to anodize the player shell and tint the bar pill. Falls back to your Omarchy theme when disabled or when no cover is available.
+- **Dynamic album-art shell** — Samples the dominant vibrant hue from a local album cover to anodize the player shell and tint the bar pill. Falls back to your Omarchy theme when disabled or when no cover is available.
+- **Remote artwork is off by default** — Covers served as `http` or `https` URLs are not requested until you turn on **Remote artwork** in Settings. When that setting is on, ClickWheel contacts the cover URL supplied by the media player, decodes a bounded local copy, and uses that copy for both the screen and Dynamic Color. The first time a player offers a remote cover, the screen explains that the setting is off.
 - **Players & Recently Played** — Switch between active MPRIS players, browse your last 20 played tracks, seek back 15s / ahead 30s (or click/drag directly on the progress bar), and jump to Omarchy's audio output panel.
 - **Draggable & persistent placement** — Drag ClickWheel by its status bar or metallic bezel to place it anywhere on the screen; it remembers its position per monitor.
 - **Always on Top mode** — Keep ClickWheel pinned above other windows until you dismiss it from the bar or with a keybinding.
@@ -85,22 +86,27 @@ Supported IPC actions: `open`, `close`, `show`, `hide`, `toggle`, `press <menu|p
 Settings can be toggled directly inside ClickWheel under **MENU → Settings**, or configured in `~/.config/omarchy/shell.json`:
 
 ```json
-{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "alwaysOnTop": false }
+{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false }
 ```
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `dynamicColor` | boolean | `true` | Color the anodized shell and bar pill from the current album art |
+| `remoteArtwork` | boolean | `false` | Fetch `http`/`https` album covers from the URL supplied by the media player |
 | `alwaysOnTop` | boolean | `false` | Keep ClickWheel open until dismissed from the bar or keybinding |
 
 ## Dependencies
 
 - **Omarchy 4.5 / 4.6+** (`omarchy-shell` / Quickshell with MPRIS, PipeWire, and UPower services)
-- **ImageMagick (`magick`)** and **`curl`** *(optional)* — used only for sampling colors from local and remote album art when `dynamicColor` is enabled. Without them, ClickWheel cleanly falls back to your Omarchy theme colors.
+- **ImageMagick (`magick`)** — required to show album art. ClickWheel decodes JPEG, PNG, WebP, and GIF covers to a local PNG no larger than 512×512, and rejects images wider or taller than 4096 pixels. Without `magick`, the screen shows no cover and Dynamic Color falls back to the theme.
+- **`curl`** *(optional)* — used only when **Remote artwork** is on, to download a cover of at most 5 MB from the player’s `http` or `https` URL.
 
-State files are stored locally under `~/.local/state/omarchy/`:
+State files are stored locally under `~/.local/state/omarchy/`, created with mode `0600`:
 - `clickwheel-recent.json` — recently played tracks (up to 20 entries)
 - `clickwheel-place.json` — saved per-monitor widget positions
+- `clickwheel-notice.json` — whether the remote-artwork note has been dismissed
+
+Decoded covers are cached under `~/.cache/omarchy/clickwheel/art/` with mode `0600`.
 
 ## Update & Remove
 
