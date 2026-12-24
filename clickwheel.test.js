@@ -120,4 +120,148 @@ assert.ok(Math.abs(monoPicked[0] - monoPicked[1]) < 0.01 && Math.abs(monoPicked[
 assert.equal(Color.ink(1, 1, 1), "#1a1b1e")
 assert.equal(Color.ink(0.1, 0.1, 0.12), "#fbfbfc")
 
+const fs = require("fs")
+const os = require("os")
+const path = require("path")
+const { spawnSync } = require("child_process")
+
+function run(cmd, args, opts) {
+  return spawnSync(cmd, args, Object.assign({ encoding: "utf8" }, opts || {}))
+}
+
+function modeOf(file) {
+  return fs.statSync(file).mode & 0o777
+}
+
+function magickAvailable() {
+  return run("bash", ["-lc", "command -v magick >/dev/null"]).status === 0
+}
+
+assert.equal(magickAvailable(), true, "magick is required to exercise art-decode.sh")
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "clickwheel-test-"))
+const artDecode = path.join(__dirname, "art-decode.sh")
+const stateWrite = path.join(__dirname, "state-write.sh")
+
+function writeCover(name, args) {
+  const dest = path.join(work, name)
+  const made = run("magick", args.concat([dest]))
+  assert.equal(made.status, 0, made.stderr || ("magick failed for " + name))
+  return dest
+}
+
+function decodeLocal(src, destName) {
+  const dest = path.join(work, destName)
+  const result = run("bash", [artDecode, "local", src, dest])
+  return { result: result, dest: dest }
+}
+
+const jpeg = writeCover("cover.jpg", ["-size", "48x32", "xc:red"])
+const png = writeCover("cover.png", ["-size", "40x40", "xc:green"])
+const webp = writeCover("cover.webp", ["-size", "36x36", "xc:blue"])
+const gif = writeCover("cover.gif", ["-size", "28x28", "xc:yellow"])
+const frameA = writeCover("frame-a.png", ["-size", "24x24", "xc:red"])
+const frameB = writeCover("frame-b.png", ["-size", "24x24", "xc:blue"])
+const animated = path.join(work, "anim.gif")
+assert.equal(run("magick", [frameA, frameB, animated]).status, 0)
+
+for (const [src, destName] of [[jpeg, "out-jpeg.png"], [png, "out-png.png"], [webp, "out-webp.png"], [gif, "out-gif.png"]]) {
+  const decoded = decodeLocal(src, destName)
+  assert.equal(decoded.result.status, 0, decoded.result.stderr || decoded.result.stdout)
+  assert.equal(decoded.result.stdout.trim(), decoded.dest)
+  assert.equal(fs.existsSync(decoded.dest), true)
+  assert.equal(modeOf(decoded.dest), 0o600)
+  const kind = run("magick", ["identify", "-format", "%m %n", decoded.dest])
+  assert.equal(kind.stdout.trim(), "PNG 1")
+}
+
+const first = decodeLocal(animated, "out-anim.png")
+assert.equal(first.result.status, 0, first.result.stderr)
+const pixel = run("magick", [first.dest, "-format", "%[pixel:p{0,0}]", "info:"])
+assert.match(pixel.stdout, /srgba?\(255,0,0/)
+const frames = run("magick", ["identify", "-format", "%n", first.dest])
+assert.equal(frames.stdout.trim(), "1")
+
+const bmp = writeCover("cover.bmp", ["-size", "16x16", "xc:white"])
+const svg = path.join(work, "cover.svg")
+fs.writeFileSync(svg, "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'></svg>")
+const textJpg = path.join(work, "not-an-image.jpg")
+fs.writeFileSync(textJpg, "this is not a jpeg")
+const huge = path.join(work, "huge.jpg")
+fs.writeFileSync(huge, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(5242880)]))
+
+for (const src of [bmp, svg, textJpg, huge]) {
+  const decoded = decodeLocal(src, "rejected-" + path.basename(src) + ".png")
+  assert.notEqual(decoded.result.status, 0, "expected rejection for " + src)
+  assert.equal(fs.existsSync(decoded.dest), false)
+}
+
+const hangDir = fs.mkdtempSync(path.join(os.tmpdir(), "clickwheel-hang-"))
+const hangMagick = path.join(hangDir, "magick")
+fs.writeFileSync(hangMagick, "#!/bin/bash\nsleep 30\n")
+fs.chmodSync(hangMagick, 0o755)
+const hung = run("bash", [artDecode, "local", jpeg, path.join(work, "hung.png")], {
+  env: Object.assign({}, process.env, { PATH: hangDir + ":" + process.env.PATH }),
+  timeout: 15000
+})
+assert.notEqual(hung.status, 0)
+assert.equal(hung.signal, null)
+assert.equal(fs.existsSync(path.join(work, "hung.png")), false)
+
+const history = path.join(work, "state", "clickwheel-recent.json")
+fs.mkdirSync(path.dirname(history), { recursive: true })
+fs.writeFileSync(history, "[]", { mode: 0o644 })
+fs.chmodSync(history, 0o644)
+const previousUmask = process.umask(0)
+const wrote = run("bash", [stateWrite, history, "[{\"title\":\"Song\"}]"])
+process.umask(previousUmask)
+assert.equal(wrote.status, 0, wrote.stderr)
+assert.equal(fs.readFileSync(history, "utf8"), "[{\"title\":\"Song\"}]")
+assert.equal(modeOf(history), 0o600)
+
+const fresh = path.join(work, "state", "clickwheel-notice.json")
+const created = run("bash", [stateWrite, fresh, "{\"seen\":true}\n"])
+assert.equal(created.status, 0, created.stderr)
+assert.equal(modeOf(fresh), 0o600)
+
+const chmodFail = fs.mkdtempSync(path.join(os.tmpdir(), "clickwheel-nochmod-"))
+fs.writeFileSync(path.join(chmodFail, "chmod"), "#!/bin/bash\nexit 1\n")
+fs.chmodSync(path.join(chmodFail, "chmod"), 0o755)
+const chmodHistory = path.join(work, "state", "chmod-fail.json")
+const chmodWrote = run("bash", [stateWrite, chmodHistory, "[{\"title\":\"Private\"}]"], {
+  env: Object.assign({}, process.env, { PATH: chmodFail + ":" + process.env.PATH })
+})
+assert.equal(chmodWrote.status, 0, chmodWrote.stderr)
+assert.equal(modeOf(chmodHistory), 0o600)
+
+const initDir = path.join(work, "init")
+const initHistory = path.join(initDir, "clickwheel-recent.json")
+fs.mkdirSync(initDir, { recursive: true })
+fs.writeFileSync(initHistory, "[]", { mode: 0o644 })
+fs.chmodSync(initHistory, 0o644)
+const init = run("bash", ["-c",
+  "umask 077\n" +
+  "for file in \"$@\"; do\n" +
+  "  dir=$(dirname -- \"$file\")\n" +
+  "  mkdir -p -- \"$dir\" || exit 1\n" +
+  "  chmod 700 -- \"$dir\" 2>/dev/null || true\n" +
+  "  if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
+  "  if [[ -f $file ]]; then\n" +
+  "    tmp=$(mktemp -- \"$dir/.cw.XXXXXX\") || exit 1\n" +
+  "    cat -- \"$file\" > \"$tmp\" || exit 1\n" +
+  "    mv -f -- \"$tmp\" \"$file\" || exit 1\n" +
+  "  elif [[ ! -e $file ]]; then\n" +
+  "    set -o noclobber\n" +
+  "    : >\"$file\"\n" +
+  "    set +o noclobber\n" +
+  "  fi\n" +
+  "done\n",
+  "clickwheel-private", initHistory])
+assert.equal(init.status, 0, init.stderr)
+assert.equal(modeOf(initHistory), 0o600)
+fs.rmSync(chmodFail, { recursive: true, force: true })
+
+fs.rmSync(work, { recursive: true, force: true })
+fs.rmSync(hangDir, { recursive: true, force: true })
+
 console.log("clickwheel tests ok")

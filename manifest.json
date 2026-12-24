@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.rystedtcreative.clickwheel",
   "name": "ClickWheel",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "rystedtcreative",
   "license": "MIT",
   "description": "A nostalgic now playing widget for Omarchy: a bar readout and click-wheel popup for playback, volume, players, and recent tracks.",

@@ -131,6 +131,8 @@ BarWidget {
   readonly property string noticePath: Quickshell.env("HOME") + "/.local/state/omarchy/clickwheel-notice.json"
   readonly property string artCacheDir: Quickshell.env("HOME") + "/.cache/omarchy/clickwheel/art"
   readonly property string artScript: SafeText.artPath(Qt.resolvedUrl("art-decode.sh").toString())
+  readonly property string stateScript: SafeText.artPath(Qt.resolvedUrl("state-write.sh").toString())
+  property var pendingState: []
   readonly property string placeScreen: {
     var window = button && button.QsWindow ? button.QsWindow.window : null
     var screen = window && window.screen ? window.screen : null
@@ -446,12 +448,22 @@ BarWidget {
     if (on) dismissRemoteNotice()
     refreshArt()
   }
+  function writePrivateState(path, text) {
+    if (stateScript === "" || path === "") return
+    pendingState = pendingState.concat([{ path: path, text: String(text) }])
+    flushPrivateState()
+  }
+  function flushPrivateState() {
+    if (stateProc.running || pendingState.length === 0) return
+    var next = pendingState[0]
+    pendingState = pendingState.slice(1)
+    stateProc.command = ["bash", stateScript, next.path, next.text]
+    stateProc.running = true
+  }
   function dismissRemoteNotice() {
     if (remoteNoticeSeen) return
     remoteNoticeSeen = true
-    noticeFile.setText("{\"seen\":true}\n")
-    privProc.command = ["chmod", "600", "--", noticePath]
-    privProc.running = true
+    writePrivateState(noticePath, "{\"seen\":true}\n")
   }
   function goNow() {
     screenName = "now"
@@ -529,9 +541,7 @@ BarWidget {
     var next = SafeText.remember(recent, { title: title, artist: artist || album, player: playerName })
     if (SafeText.sameRecent(next, recent)) return
     recent = next
-    historyFile.setText(JSON.stringify(next))
-    privProc.command = ["chmod", "600", "--", historyPath]
-    privProc.running = true
+    writePrivateState(historyPath, JSON.stringify(next))
   }
   function onWheelZone(zone) {
     if (zone === "menu") menuPressed()
@@ -669,8 +679,9 @@ BarWidget {
   }
 
   Process {
-    id: privProc
+    id: stateProc
     running: false
+    onExited: root.flushPrivateState()
   }
 
   Process {
@@ -679,9 +690,19 @@ BarWidget {
     command: ["bash", "-c",
       "umask 077\n" +
       "for file in \"$@\"; do\n" +
-      "  mkdir -p -- \"$(dirname -- \"$file\")\" || exit 1\n" +
+      "  dir=$(dirname -- \"$file\")\n" +
+      "  mkdir -p -- \"$dir\" || exit 1\n" +
+      "  chmod 700 -- \"$dir\" 2>/dev/null || true\n" +
       "  if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
-      "  if [[ -f $file ]]; then chmod 600 -- \"$file\"; elif [[ ! -e $file ]]; then : >\"$file\"; chmod 600 -- \"$file\"; fi\n" +
+      "  if [[ -f $file ]]; then\n" +
+      "    tmp=$(mktemp -- \"$dir/.cw.XXXXXX\") || exit 1\n" +
+      "    cat -- \"$file\" > \"$tmp\" || exit 1\n" +
+      "    mv -f -- \"$tmp\" \"$file\" || exit 1\n" +
+      "  elif [[ ! -e $file ]]; then\n" +
+      "    set -o noclobber\n" +
+      "    : >\"$file\"\n" +
+      "    set +o noclobber\n" +
+      "  fi\n" +
       "done\n",
       "clickwheel-private", root.historyPath, root.noticePath]
     onExited: {

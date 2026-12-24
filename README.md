@@ -98,10 +98,10 @@ Settings can be toggled directly inside ClickWheel under **MENU → Settings**, 
 ## Dependencies
 
 - **Omarchy 4.5 / 4.6+** (`omarchy-shell` / Quickshell with MPRIS, PipeWire, and UPower services)
-- **ImageMagick (`magick`)** — required to show album art. ClickWheel decodes JPEG, PNG, WebP, and GIF covers to a local PNG no larger than 512×512, and rejects images wider or taller than 4096 pixels. Without `magick`, the screen shows no cover and Dynamic Color falls back to the theme.
+- **ImageMagick (`magick`)** — required to show album art. ClickWheel identifies JPEG, PNG, WebP, and GIF covers from the file header, then decodes only the first frame with that coder into a local PNG no larger than 512×512. Images wider or taller than 4096 pixels, files larger than 5 MB, and decode work that runs past 8 seconds are rejected. Without `magick`, the screen shows no cover and Dynamic Color falls back to the theme.
 - **`curl`** *(optional)* — used only when **Remote artwork** is on, to download a cover of at most 5 MB from the player’s `http` or `https` URL.
 
-State files are stored locally under `~/.local/state/omarchy/`, created with mode `0600`:
+State files are stored locally under `~/.local/state/omarchy/`, created with mode `0600` from the first write:
 - `clickwheel-recent.json` — recently played tracks (up to 20 entries)
 - `clickwheel-place.json` — saved per-monitor widget positions
 - `clickwheel-notice.json` — whether the remote-artwork note has been dismissed
@@ -124,6 +124,8 @@ omarchy plugin remove io.github.rystedtcreative.clickwheel
 omarchy plugin validate .
 node clickwheel.test.js
 ```
+
+`clickwheel.test.js` covers the text helpers, the cover decoder, and private state writes.
 
 ## License
 
