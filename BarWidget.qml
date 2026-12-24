@@ -133,6 +133,7 @@ BarWidget {
   readonly property string artScript: SafeText.artPath(Qt.resolvedUrl("art-decode.sh").toString())
   readonly property string stateScript: SafeText.artPath(Qt.resolvedUrl("state-write.sh").toString())
   property var pendingState: []
+  property string statePayload: ""
   readonly property string placeScreen: {
     var window = button && button.QsWindow ? button.QsWindow.window : null
     var screen = window && window.screen ? window.screen : null
@@ -448,6 +449,20 @@ BarWidget {
     if (on) dismissRemoteNotice()
     refreshArt()
   }
+  function utf8ByteLength(value) {
+    var s = String(value)
+    var n = 0
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i)
+      if (c < 0x80) n += 1
+      else if (c < 0x800) n += 2
+      else if (c >= 0xD800 && c <= 0xDBFF) {
+        n += 4
+        i++
+      } else n += 3
+    }
+    return n
+  }
   function writePrivateState(path, text) {
     if (stateScript === "" || path === "") return
     pendingState = pendingState.concat([{ path: path, text: String(text) }])
@@ -457,7 +472,8 @@ BarWidget {
     if (stateProc.running || pendingState.length === 0) return
     var next = pendingState[0]
     pendingState = pendingState.slice(1)
-    stateProc.command = ["bash", stateScript, next.path, next.text]
+    statePayload = next.text
+    stateProc.command = ["bash", stateScript, next.path]
     stateProc.running = true
   }
   function dismissRemoteNotice() {
@@ -681,6 +697,12 @@ BarWidget {
   Process {
     id: stateProc
     running: false
+    stdinEnabled: true
+    onStarted: {
+      var body = root.statePayload
+      write(root.utf8ByteLength(body) + "\n" + body)
+      root.statePayload = ""
+    }
     onExited: root.flushPrivateState()
   }
 

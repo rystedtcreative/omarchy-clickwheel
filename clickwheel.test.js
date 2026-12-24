@@ -129,6 +129,40 @@ function run(cmd, args, opts) {
   return spawnSync(cmd, args, Object.assign({ encoding: "utf8" }, opts || {}))
 }
 
+function probeStdinWrite(helper, dest, contents) {
+  const script = [
+    "import os, sys, time, pathlib, subprocess",
+    "helper, dest, payload = sys.argv[1], sys.argv[2], sys.argv[3]",
+    "body = payload.encode()",
+    "frame = str(len(body)).encode() + b'\\n' + body",
+    "proc = subprocess.Popen(['bash', helper, dest], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)",
+    "time.sleep(0.15)",
+    "cmds = []",
+    "pids = [proc.pid]",
+    "seen = set()",
+    "while pids:",
+    "    pid = pids.pop()",
+    "    if pid in seen: continue",
+    "    seen.add(pid)",
+    "    try: cmds.append(pathlib.Path(f'/proc/{pid}/cmdline').read_bytes().replace(b'\\0', b' ').decode())",
+    "    except Exception: pass",
+    "    for entry in pathlib.Path('/proc').iterdir():",
+    "        if not entry.name.isdigit(): continue",
+    "        try: ppid = int((entry / 'stat').read_text().split()[3])",
+    "        except Exception: continue",
+    "        if ppid == pid: pids.append(int(entry.name))",
+    "out, err = proc.communicate(frame, timeout=5)",
+    "mode = os.stat(dest).st_mode & 0o777",
+    "print(proc.returncode)",
+    "print(oct(mode))",
+    "print(pathlib.Path(dest).read_text())",
+    "print('CMDSTART')",
+    "print('\\n'.join(cmds))",
+    "if err: sys.stderr.write(err.decode())",
+  ].join("\n")
+  return run("python3", ["-c", script, helper, dest, contents])
+}
+
 function modeOf(file) {
   return fs.statSync(file).mode & 0o777
 }
@@ -208,19 +242,54 @@ assert.notEqual(hung.status, 0)
 assert.equal(hung.signal, null)
 assert.equal(fs.existsSync(path.join(work, "hung.png")), false)
 
+function stdinFrame(contents) {
+  const body = Buffer.from(String(contents), "utf8")
+  return Buffer.concat([Buffer.from(String(body.length) + "\n", "utf8"), body])
+}
+
+function writeState(dest, contents, opts) {
+  return run("bash", [stateWrite, dest], Object.assign({ input: stdinFrame(contents) }, opts || {}))
+}
+
+const qml = fs.readFileSync(path.join(__dirname, "BarWidget.qml"), "utf8")
+assert.match(qml, /stateProc\.command = \["bash", stateScript, next\.path\]/)
+assert.doesNotMatch(qml, /stateProc\.command = \["bash", stateScript, next\.path, next\.text\]/)
+assert.match(qml, /stdinEnabled: true/)
+assert.match(qml, /write\(root\.utf8ByteLength\(body\) \+ "\\n" \+ body\)/)
+
 const history = path.join(work, "state", "clickwheel-recent.json")
 fs.mkdirSync(path.dirname(history), { recursive: true })
 fs.writeFileSync(history, "[]", { mode: 0o644 })
 fs.chmodSync(history, 0o644)
+const secretTitle = "SecretTitleXYZ"
+const secretArtist = "SecretArtistXYZ"
+const historyJson = JSON.stringify([{ title: secretTitle, artist: secretArtist, player: "Spotify" }])
 const previousUmask = process.umask(0)
-const wrote = run("bash", [stateWrite, history, "[{\"title\":\"Song\"}]"])
+const wrote = writeState(history, historyJson)
 process.umask(previousUmask)
 assert.equal(wrote.status, 0, wrote.stderr)
-assert.equal(fs.readFileSync(history, "utf8"), "[{\"title\":\"Song\"}]")
+assert.equal(fs.readFileSync(history, "utf8"), historyJson)
 assert.equal(modeOf(history), 0o600)
 
+const argvRejected = run("bash", [stateWrite, history, historyJson], { input: stdinFrame(historyJson) })
+assert.notEqual(argvRejected.status, 0)
+assert.equal(fs.readFileSync(history, "utf8"), historyJson)
+
+const liveDest = path.join(work, "state", "live-recent.json")
+const live = probeStdinWrite(stateWrite, liveDest, historyJson)
+assert.equal(live.status, 0, live.stderr)
+const liveLines = live.stdout.split("\n")
+assert.equal(liveLines[0], "0")
+assert.equal(liveLines[1], "0o600")
+assert.equal(liveLines[2], historyJson)
+const liveCmd = live.stdout.split("CMDSTART\n")[1] || ""
+assert.equal(liveCmd.indexOf(secretTitle), -1, "title leaked into argv: " + liveCmd)
+assert.equal(liveCmd.indexOf(secretArtist), -1, "artist leaked into argv: " + liveCmd)
+assert.equal(liveCmd.indexOf(historyJson), -1, "history JSON leaked into argv: " + liveCmd)
+assert.equal(modeOf(liveDest), 0o600)
+
 const fresh = path.join(work, "state", "clickwheel-notice.json")
-const created = run("bash", [stateWrite, fresh, "{\"seen\":true}\n"])
+const created = writeState(fresh, "{\"seen\":true}\n")
 assert.equal(created.status, 0, created.stderr)
 assert.equal(modeOf(fresh), 0o600)
 
@@ -228,7 +297,7 @@ const chmodFail = fs.mkdtempSync(path.join(os.tmpdir(), "clickwheel-nochmod-"))
 fs.writeFileSync(path.join(chmodFail, "chmod"), "#!/bin/bash\nexit 1\n")
 fs.chmodSync(path.join(chmodFail, "chmod"), 0o755)
 const chmodHistory = path.join(work, "state", "chmod-fail.json")
-const chmodWrote = run("bash", [stateWrite, chmodHistory, "[{\"title\":\"Private\"}]"], {
+const chmodWrote = writeState(chmodHistory, "[{\"title\":\"Private\"}]", {
   env: Object.assign({}, process.env, { PATH: chmodFail + ":" + process.env.PATH })
 })
 assert.equal(chmodWrote.status, 0, chmodWrote.stderr)
