@@ -26,23 +26,10 @@ BarWidget {
   readonly property string iconFont: root.bar ? root.bar.fontFamily : Style.font.family
   readonly property string ipodFont: "Adwaita Sans"
 
-  readonly property var mediaService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
-    ? bar.shell.firstPartyServiceFor("omarchy.media") : null
-  readonly property var player: mediaService ? mediaService.activePlayer : fallbackPlayer
-  readonly property var sourcePlayers: {
-    if (mediaService && mediaService.sourcePlayers) return mediaService.sourcePlayers
-    return Mpris.players ? Mpris.players.values : []
-  }
-  readonly property var fallbackPlayer: {
-    var list = Mpris.players ? Mpris.players.values : []
-    var idle = null
-    for (var i = 0; i < list.length; i++) {
-      if (!list[i]) continue
-      if (list[i].isPlaying) return list[i]
-      if (!idle && (list[i].trackTitle || list[i].trackArtist)) idle = list[i]
-    }
-    return idle
-  }
+  property string preferredPlayerKey: ""
+  readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
+  readonly property var sourcePlayers: SafeText.orderedPlayers(mprisPlayers)
+  readonly property var player: SafeText.activePlayer(sourcePlayers, preferredPlayerKey)
 
   readonly property bool hasTrack: !!(player && (player.trackTitle || player.trackArtist))
   readonly property bool isPlaying: !!(player && player.isPlaying)
@@ -212,7 +199,7 @@ BarWidget {
     for (var i = 0; i < list.length && out.length < 12; i++) {
       var entry = list[i]
       if (!entry) continue
-      var key = mediaService && mediaService.playerKey ? mediaService.playerKey(entry) : String(entry.dbusName || entry.identity || i)
+      var key = SafeText.playerKey(entry) || String(i)
       out.push({
         label: SafeText.plain(entry.trackTitle || entry.identity || entry.desktopEntry || strings.t("player"), 120),
         sub: SafeText.plain(entry.trackArtist || entry.identity || "", 80),
@@ -399,18 +386,18 @@ BarWidget {
   }
 
   function togglePlay() {
-    if (mediaService) mediaService.runAction("playPause", false)
-    else if (player && player.isPlaying && player.canPause) player.pause()
-    else if (player && player.canPlay) player.play()
-    else if (player && player.canTogglePlaying) player.togglePlaying()
+    if (!player) return
+    if (player.isPlaying && player.canPause) player.pause()
+    else if (!player.isPlaying && player.canPlay) player.play()
+    else if (player.canTogglePlaying) player.togglePlaying()
+    else if (player.canPlay) player.play()
+    else if (player.canPause) player.pause()
   }
   function goNext() {
-    if (mediaService) mediaService.runAction("next", false)
-    else if (player && player.canGoNext) player.next()
+    if (player && player.canGoNext) player.next()
   }
   function goPrevious() {
-    if (mediaService) mediaService.runAction("previous", false)
-    else if (player && player.canGoPrevious) player.previous()
+    if (player && player.canGoPrevious) player.previous()
   }
   function seekBy(seconds) {
     if (!player || !player.canSeek) return
@@ -427,12 +414,12 @@ BarWidget {
     if (player && player.raise) player.raise()
   }
   function choosePlayer(key) {
-    if (mediaService && mediaService.selectPlayer) mediaService.selectPlayer(key)
+    preferredPlayerKey = String(key || "")
     goNow()
   }
   function openSpeakers() {
     if (!alwaysOnTop) close()
-    if (bar && bar.shell && bar.shell.summon) bar.shell.summon("omarchy.audio", "")
+    if (bar && typeof bar.run === "function") bar.run("omarchy-shell shell summon omarchy.audio ''")
   }
   function writeSetting(name, value) {
     var entry = { id: moduleName }

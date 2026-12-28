@@ -68,6 +68,21 @@ assert.equal(SafeText.placeDocument("[]", "", 0.2, 0.2), null)
 assert.deepEqual(SafeText.clampBody(-40, 9000, 1600, 900, 200, 400, 8), { x: 8, y: 492 })
 assert.deepEqual(SafeText.clampBody(100, 40, 1600, 900, 200, 400, 8), { x: 100, y: 40 })
 
+const mprisSpotify = { dbusName: "org.mpris.MediaPlayer2.spotify", desktopEntry: "spotify", identity: "Spotify", trackTitle: "Track A", trackArtist: "Artist A", isPlaying: false }
+const mprisBrowser = { dbusName: "org.mpris.MediaPlayer2.chromium.instance1", desktopEntry: "chromium", identity: "Chromium", trackTitle: "Track B", trackArtist: "Artist B", isPlaying: true }
+const mprisProxy = { dbusName: "org.mpris.MediaPlayer2.playerctld", desktopEntry: "playerctld", identity: "playerctld", trackTitle: "Track B", trackArtist: "Artist B", isPlaying: true }
+assert.equal(SafeText.playerKey(mprisSpotify), "org.mpris.MediaPlayer2.spotify")
+assert.equal(SafeText.isProxyPlayer(mprisProxy), true)
+assert.equal(SafeText.isProxyPlayer(mprisSpotify), false)
+assert.deepEqual(SafeText.orderedPlayers([mprisProxy, mprisSpotify, mprisBrowser]).map(SafeText.playerKey), [
+  "org.mpris.MediaPlayer2.chromium.instance1",
+  "org.mpris.MediaPlayer2.playerctld",
+  "org.mpris.MediaPlayer2.spotify"
+])
+assert.equal(SafeText.activePlayer([mprisProxy, mprisSpotify, mprisBrowser], ""), mprisBrowser)
+assert.equal(SafeText.activePlayer([mprisSpotify, { dbusName: "org.mpris.MediaPlayer2.vlc", identity: "VLC", trackTitle: "Clip", isPlaying: false }], "org.mpris.MediaPlayer2.vlc").identity, "VLC")
+assert.equal(SafeText.activePlayer([mprisSpotify], "org.mpris.MediaPlayer2.gone"), mprisSpotify)
+
 const red = Color.anodize(1, 0, 0)
 const redHsl = Color.rgbToHsl(red[0], red[1], red[2])
 assert.ok(redHsl[1] >= 0.34 && redHsl[1] <= 0.79, "saturation stays vibrant yet readable")
@@ -256,6 +271,7 @@ assert.match(qml, /stateProc\.command = \["bash", stateScript, next\.path\]/)
 assert.doesNotMatch(qml, /stateProc\.command = \["bash", stateScript, next\.path, next\.text\]/)
 assert.match(qml, /stdinEnabled: true/)
 assert.match(qml, /write\(root\.utf8ByteLength\(body\) \+ "\\n" \+ body\)/)
+assert.doesNotMatch(qml, /firstPartyServiceFor|serviceFor\s*\(\s*["']omarchy\./)
 
 const history = path.join(work, "state", "clickwheel-recent.json")
 fs.mkdirSync(path.dirname(history), { recursive: true })

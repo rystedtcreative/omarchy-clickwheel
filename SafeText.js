@@ -194,6 +194,73 @@ function clampBody(x, y, screenW, screenH, bodyW, bodyH, margin) {
   }
 }
 
+function playerKey(player) {
+  if (!player) return ""
+  return String(player.dbusName || player.desktopEntry || player.identity || "")
+}
+
+function isProxyPlayer(player) {
+  var dbusName = String(player && player.dbusName || "").toLowerCase()
+  var desktopEntry = String(player && player.desktopEntry || "").toLowerCase()
+  return dbusName.indexOf("playerctld") !== -1 || desktopEntry === "playerctld"
+}
+
+function hasPlayerMetadata(player) {
+  return !!(player && (player.trackTitle || player.trackArtist || player.identity || player.desktopEntry))
+}
+
+function playerSortLabel(player) {
+  if (!player) return ""
+  return String(player.trackTitle || player.identity || player.desktopEntry || "")
+}
+
+function orderedPlayers(players) {
+  var src = players && typeof players.length === "number" ? players : []
+  var list = []
+  for (var i = 0; i < src.length; i++) {
+    var p = src[i]
+    if (hasPlayerMetadata(p)) list.push(p)
+  }
+  list.sort(function(a, b) {
+    if (!!a.isPlaying !== !!b.isPlaying) return a.isPlaying ? -1 : 1
+    var proxyA = isProxyPlayer(a)
+    var proxyB = isProxyPlayer(b)
+    if (proxyA !== proxyB) return proxyA ? 1 : -1
+    return playerSortLabel(a).localeCompare(playerSortLabel(b))
+  })
+  return list
+}
+
+function activePlayer(players, preferredKey) {
+  var list = orderedPlayers(players)
+  var key = String(preferredKey || "")
+  var preferred = null
+  var playing = null
+  var playingProxy = null
+  var idle = null
+  var idleProxy = null
+
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i]
+    var proxy = isProxyPlayer(p)
+    if (key !== "" && !preferred && playerKey(p) === key) preferred = p
+    if (p.isPlaying) {
+      if (!proxy && !playing) playing = p
+      else if (proxy && !playingProxy) playingProxy = p
+    }
+    if (p.trackTitle || p.trackArtist) {
+      if (!proxy && !idle) idle = p
+      else if (proxy && !idleProxy) idleProxy = p
+    }
+  }
+
+  if (preferred && preferred.isPlaying) return preferred
+  if (playing) return playing
+  if (playingProxy) return playingProxy
+  if (preferred) return preferred
+  return idle || idleProxy || null
+}
+
 function remember(list, entry) {
   var next = row(entry)
   var kept = []
@@ -231,6 +298,10 @@ if (typeof module !== "undefined") {
     parsePlace: parsePlace,
     placeDocument: placeDocument,
     clampBody: clampBody,
+    playerKey: playerKey,
+    isProxyPlayer: isProxyPlayer,
+    orderedPlayers: orderedPlayers,
+    activePlayer: activePlayer,
     remember: remember
   }
 }
