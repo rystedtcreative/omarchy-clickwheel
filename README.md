@@ -1,6 +1,8 @@
 # ClickWheel
 
-A nostalgic now playing bar widget for [Omarchy](https://omarchy.org).
+A nostalgic now playing widget for [Omarchy](https://omarchy.org). It works with nearly any media player, local or cloud, that supports MPRIS, the standard Linux media controls. Set it anywhere on your desktop, or pocket it in the bar.
+
+**[See it and try the click wheel at clickwheel.rystedtadvisory.com](https://clickwheel.rystedtadvisory.com/)** · [FAQ](https://clickwheel.rystedtadvisory.com/#faq) · [Omarchy marketplace](https://plugins.omarchy.org/plugin.html?id=io.github.rystedtcreative.clickwheel)
 
 The bar shows the current track inside a semi-transparent pill tinted from the album art (or a music note when idle). Click it to open ClickWheel: album art, track info, a scrubbable progress bar, and a tactile click wheel for playback, volume, players, and recently played tracks.
 
