@@ -14,7 +14,11 @@ The bar shows the current track inside a semi-transparent pill tinted from the a
 | --- | --- |
 | ![ClickWheel opening and playback](assets/demo.gif) | ![ClickWheel volume control and menu navigation](assets/volume-and-menu.gif) |
 
-Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/volume-and-menu.mp4`](assets/volume-and-menu.mp4)
+Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/volume-and-menu.mp4`](assets/volume-and-menu.mp4) · [`assets/aurora.mp4`](assets/aurora.mp4)
+
+### Aurora visualizer
+
+![Aurora: northern lights in the album's colors, moving with the music below the progress bar](assets/aurora.gif)
 
 ### Close-up & bar readout
 
