@@ -261,6 +261,20 @@ function activePlayer(players, preferredKey) {
   return idle || idleProxy || null
 }
 
+function fontChoice(value) {
+  var s = String(value == null ? "" : value).trim().toLowerCase()
+  if (s === "openmono" || s === "openmono kinky") return "OpenMono Kinky"
+  if (s === "system" || s === "omarchy" || s === "omarchy system" || s === "omarchy system font") return "Omarchy System"
+  return "Chicago LFL"
+}
+
+function resolveFont(choice, chicagoFamily, systemFamily) {
+  var key = fontChoice(choice)
+  if (key === "OpenMono Kinky") return "OpenMono Kinky"
+  if (key === "Omarchy System") return String(systemFamily || "").trim() || "Adwaita Sans"
+  return String(chicagoFamily || "").trim() || "ChicagoFLF"
+}
+
 function remember(list, entry) {
   var next = row(entry)
   var kept = []
@@ -302,6 +316,8 @@ if (typeof module !== "undefined") {
     isProxyPlayer: isProxyPlayer,
     orderedPlayers: orderedPlayers,
     activePlayer: activePlayer,
+    fontChoice: fontChoice,
+    resolveFont: resolveFont,
     remember: remember
   }
 }

@@ -31,6 +31,7 @@ Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/vol
 - **Players & Recently Played** — Switch between active MPRIS players, browse your last 20 played tracks, seek back 15s / ahead 30s (or click/drag directly on the progress bar), and jump to Omarchy's audio output panel.
 - **Draggable & persistent placement** — Drag ClickWheel by its status bar or metallic bezel to place it anywhere on the screen; it remembers its position per monitor.
 - **Always on Top mode** — Keep ClickWheel pinned above other windows until you dismiss it from the bar or with a keybinding.
+- **Selectable retro & system fonts** — Defaults to bundled **Chicago LFL** (`ChicagoFLF`, public domain), with **OpenMono Kinky** and **Omarchy System** (tracks your current Omarchy system font) available under **Settings → Font**, each previewed in its own typeface.
 - **Omarchy-native** — Follows `omarchy toggle animations`, supports both horizontal and vertical bars, and works with transparent bars.
 
 ## Install
@@ -56,7 +57,7 @@ omarchy bar put io.github.rystedtcreative.clickwheel --section centerEnd
 To toggle ClickWheel from anywhere, add a binding to `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + CTRL + M", "ClickWheel", "omarchy-shell -q io.github.rystedtcreative.clickwheel toggle")
+o.bind("SUPER + CTRL + M", "ClickWheel", { panel = "io.github.rystedtcreative.clickwheel" })
 ```
 
 Supported IPC actions: `open`, `close`, `show`, `hide`, `toggle`, `press <menu|play|prev|next|center>`, and `step <1|-1>`.
@@ -88,7 +89,7 @@ Supported IPC actions: `open`, `close`, `show`, `hide`, `toggle`, `press <menu|p
 Settings can be toggled directly inside ClickWheel under **MENU → Settings**, or configured in `~/.config/omarchy/shell.json`:
 
 ```json
-{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false }
+{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL" }
 ```
 
 | Key | Type | Default | Description |
@@ -96,6 +97,7 @@ Settings can be toggled directly inside ClickWheel under **MENU → Settings**, 
 | `dynamicColor` | boolean | `true` | Color the anodized shell and bar pill from the current album art |
 | `remoteArtwork` | boolean | `false` | Fetch `http`/`https` album covers from the URL supplied by the media player |
 | `alwaysOnTop` | boolean | `false` | Keep ClickWheel open until dismissed from the bar or keybinding |
+| `font` | enum | `"Chicago LFL"` | Display typeface: `"Chicago LFL"` (bundled), `"OpenMono Kinky"`, or `"Omarchy System"` |
 
 ## Dependencies
 

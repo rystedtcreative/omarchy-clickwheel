@@ -14,7 +14,7 @@
     "category": "Media",
     "allowMultiple": false,
     "defaultSection": "centerEnd",
-    "defaults": { "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false },
+    "defaults": { "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL" },
     "schema": [
       {
         "key": "dynamicColor",
@@ -33,6 +33,13 @@
         "type": "boolean",
         "label": "Keep ClickWheel open until dismissed from the bar or keybinding",
         "defaultValue": false
+      },
+      {
+        "key": "font",
+        "type": "enum",
+        "label": "Font",
+        "options": ["Chicago LFL", "OpenMono Kinky", "Omarchy System"],
+        "defaultValue": "Chicago LFL"
       }
     ]
   }

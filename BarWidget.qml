@@ -23,8 +23,21 @@ BarWidget {
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
+  FontLoader {
+    id: chicagoFontLoader
+    source: Qt.resolvedUrl("fonts/ChicagoFLF.ttf")
+  }
+
   readonly property string iconFont: root.bar ? root.bar.fontFamily : Style.font.family
-  readonly property string ipodFont: "Adwaita Sans"
+  readonly property string fontChoice: SafeText.fontChoice(setting("font", "Chicago LFL"))
+  readonly property string fontLabel: {
+    if (fontChoice === "OpenMono Kinky") return strings.t("font.openmono")
+    if (fontChoice === "Omarchy System") return strings.t("font.system")
+    return strings.t("font.chicago")
+  }
+  readonly property string chicagoFontFamily: chicagoFontLoader.status === FontLoader.Ready ? chicagoFontLoader.name : "ChicagoFLF"
+  readonly property string systemFont: Style.font.family || (root.bar ? root.bar.fontFamily : "Adwaita Sans")
+  readonly property string ipodFont: SafeText.resolveFont(fontChoice, chicagoFontFamily, systemFont)
 
   property string preferredPlayerKey: ""
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
@@ -169,6 +182,7 @@ BarWidget {
     if (screenName === "recent") return strings.t("screen.recent")
     if (screenName === "controls") return strings.t("screen.controls")
     if (screenName === "settings") return strings.t("screen.settings")
+    if (screenName === "font") return strings.t("screen.font")
     if (screenName === "menu") return strings.t("screen.menu")
     return strings.t("screen.now")
   }
@@ -178,21 +192,39 @@ BarWidget {
     if (screenName === "recent") return recentItems
     if (screenName === "controls") return controlItems
     if (screenName === "settings") return settingItems
+    if (screenName === "font") return fontItems
     return []
   }
-  readonly property var menuItems: [
+  function sortMenu(items) {
+    return items.slice().sort(function(a, b) {
+      return String(a.label || "").localeCompare(String(b.label || ""))
+    })
+  }
+  function menuIndexFor(items, arg) {
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] && items[i].arg === arg) return i
+    }
+    return 0
+  }
+  readonly property var menuItems: sortMenu([
     { label: strings.t("menu.now"), kind: "now" },
     { label: strings.t("menu.players"), kind: "open", arg: "players" },
     { label: strings.t("menu.recent"), kind: "open", arg: "recent" },
     { label: strings.t("menu.controls"), kind: "open", arg: "controls" },
     { label: strings.t("menu.speakers"), kind: "output", sub: speakerName },
     { label: strings.t("menu.settings"), kind: "open", arg: "settings" }
-  ]
-  readonly property var settingItems: [
+  ])
+  readonly property var settingItems: sortMenu([
     { label: strings.t("menu.dynamic"), kind: "color", sub: dynamicColor ? strings.t("state.on") : strings.t("state.off") },
     { label: strings.t("menu.remote"), kind: "remote", sub: remoteArtwork ? strings.t("state.on") : strings.t("state.off") },
-    { label: strings.t("menu.top"), kind: "top", sub: alwaysOnTop ? strings.t("state.on") : strings.t("state.off") }
-  ]
+    { label: strings.t("menu.top"), kind: "top", sub: alwaysOnTop ? strings.t("state.on") : strings.t("state.off") },
+    { label: strings.t("menu.font"), kind: "open", arg: "font", sub: fontLabel }
+  ])
+  readonly property var fontItems: sortMenu([
+    { label: strings.t("font.chicago"), kind: "font", arg: "Chicago LFL", sub: fontChoice === "Chicago LFL" ? "✓" : "", fontFamily: chicagoFontFamily },
+    { label: strings.t("font.openmono"), kind: "font", arg: "OpenMono Kinky", sub: fontChoice === "OpenMono Kinky" ? "✓" : "", fontFamily: "OpenMono Kinky" },
+    { label: strings.t("font.system"), kind: "font", arg: "Omarchy System", sub: fontChoice === "Omarchy System" ? "✓" : "", fontFamily: systemFont }
+  ])
   readonly property var playerItems: {
     var list = sourcePlayers
     var out = []
@@ -230,7 +262,7 @@ BarWidget {
       out.push({ label: strings.t("menu.ahead"), kind: "seek", arg: 30 })
     }
     if (out.length === 0) out.push({ label: strings.t("empty.controls"), kind: "none" })
-    return out
+    return out.length > 1 ? sortMenu(out) : out
   }
   readonly property int rowH: Math.round(Style.space(27))
   readonly property int menuRows: Math.max(1, Math.floor(menuArea.height / rowH))
@@ -431,6 +463,7 @@ BarWidget {
   }
   function setDynamic(on) { writeSetting("dynamicColor", on) }
   function setAlwaysOnTop(on) { writeSetting("alwaysOnTop", on) }
+  function setFont(choice) { writeSetting("font", SafeText.fontChoice(choice)) }
   function setRemoteArtwork(on) {
     writeSetting("remoteArtwork", on)
     if (on) dismissRemoteNotice()
@@ -489,10 +522,15 @@ BarWidget {
       idleTimer.restart()
     } else if (where === "menu") {
       goNow()
+    } else if (where === "font") {
+      screenName = "settings"
+      sel = menuIndexFor(settingItems, "font")
+      topIndex = 0
+      clampScroll()
+      idleTimer.restart()
     } else {
-      var back = { players: 1, recent: 2, controls: 3, settings: 5 }
       screenName = "menu"
-      sel = back[where] !== undefined ? back[where] : 0
+      sel = menuIndexFor(menuItems, where)
       topIndex = 0
       clampScroll()
       idleTimer.restart()
@@ -522,6 +560,7 @@ BarWidget {
     else if (item.kind === "color") setDynamic(!dynamicColor)
     else if (item.kind === "remote") setRemoteArtwork(!remoteArtwork)
     else if (item.kind === "top") setAlwaysOnTop(!alwaysOnTop)
+    else if (item.kind === "font") setFont(item.arg)
     else if (item.kind === "recent") raisePlayer()
   }
   function nudgeVolume(dir) {
@@ -1615,7 +1654,7 @@ BarWidget {
                         textFormat: Text.PlainText
                         text: SafeText.plain(modelData.label, 160)
                         color: parent.here ? root.menuInk : (modelData.kind === "none" ? "#8a8d94" : "#1a1c20")
-                        font.family: root.ipodFont
+                        font.family: modelData.fontFamily ? modelData.fontFamily : root.ipodFont
                         font.pixelSize: Style.font.caption
                         font.bold: parent.here
                         elide: Text.ElideRight
