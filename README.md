@@ -32,6 +32,7 @@ Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/vol
 - **Draggable & persistent placement** — Drag ClickWheel by its status bar or metallic bezel to place it anywhere on the screen; it remembers its position per monitor.
 - **Always on Top mode** — Keep ClickWheel pinned above other windows until you dismiss it from the bar or with a keybinding.
 - **Selectable retro & system fonts** — Defaults to bundled **Chicago LFL** (`ChicagoFLF`, public domain), with bundled **OpenMono Kinky** and **Omarchy System** (tracks your current Omarchy system font) available under **Settings → Font**, each previewed in its own typeface.
+- **Visualizers** — Off by default. Under **Settings → Visualizer**, **Pulse** stands equalizer-style blocks on the progress bar, and **Aurora** hangs drifting northern lights below it in three colors from the album art (or from your theme when Dynamic Color is off or there is no cover). Both follow the overall loudness of your default audio output, so other sounds move them too, and they run only while music plays with Now Playing open.
 - **Omarchy-native** — Follows `omarchy toggle animations`, supports both horizontal and vertical bars, and works with transparent bars.
 
 ## Install
@@ -89,7 +90,7 @@ Supported IPC actions: `open`, `close`, `show`, `hide`, `toggle`, `press <menu|p
 Settings can be toggled directly inside ClickWheel under **MENU → Settings**, or configured in `~/.config/omarchy/shell.json`:
 
 ```json
-{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL" }
+{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL", "visualizer": "None" }
 ```
 
 | Key | Type | Default | Description |
@@ -98,6 +99,7 @@ Settings can be toggled directly inside ClickWheel under **MENU → Settings**, 
 | `remoteArtwork` | boolean | `false` | Fetch `http`/`https` album covers from the URL supplied by the media player |
 | `alwaysOnTop` | boolean | `false` | Keep ClickWheel open until dismissed from the bar or keybinding |
 | `font` | enum | `"Chicago LFL"` | Display typeface: `"Chicago LFL"` (bundled), `"OpenMono Kinky"`, or `"Omarchy System"` |
+| `visualizer` | enum | `"None"` | Progress bar animation: `"None"`, `"Pulse"`, or `"Aurora"` |
 
 ## Dependencies
 
@@ -129,7 +131,7 @@ omarchy plugin validate .
 node clickwheel.test.js
 ```
 
-`clickwheel.test.js` covers the text helpers, the cover decoder, and private state writes.
+`clickwheel.test.js` covers the text helpers, cover colors, the visualizer’s motion, the cover decoder, and private state writes.
 
 ## License
 

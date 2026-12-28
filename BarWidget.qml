@@ -12,6 +12,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "Color.js" as Color
 import "SafeText.js" as SafeText
+import "Visualizer.js" as Visualizer
 
 // A nostalgic now playing widget. The bar shows the track. The popup is a retro
 // anodized music player with curved corners, drop shadow, LCD screen, and click wheel:
@@ -96,6 +97,16 @@ BarWidget {
   readonly property bool remoteArtwork: {
     var value = setting("remoteArtwork", false)
     return value === true || value === "true" || value === 1
+  }
+  readonly property string visualizer: Visualizer.choice(setting("visualizer", "None"))
+  readonly property string visualizerLabel: strings.t("visualizer." + visualizer.toLowerCase())
+  property string themeToml: ""
+  property var artPalette: []
+  // Aurora's three colors follow the same rule as the shell.
+  readonly property var palette: {
+    if (dynamicColor && artLive && artPalette.length === 3) return artPalette
+    var accent = Commons.Color.accent
+    return Color.themePalette([accent.r, accent.g, accent.b], themeToml)
   }
   readonly property color themeShell: {
     var accent = Commons.Color.accent
@@ -192,6 +203,7 @@ BarWidget {
     if (screenName === "controls") return strings.t("screen.controls")
     if (screenName === "settings") return strings.t("screen.settings")
     if (screenName === "font") return strings.t("screen.font")
+    if (screenName === "visualizer") return strings.t("screen.visualizer")
     if (screenName === "menu") return strings.t("screen.menu")
     return strings.t("screen.now")
   }
@@ -202,6 +214,7 @@ BarWidget {
     if (screenName === "controls") return controlItems
     if (screenName === "settings") return settingItems
     if (screenName === "font") return fontItems
+    if (screenName === "visualizer") return visualizerItems
     return []
   }
   function sortMenu(items) {
@@ -227,7 +240,13 @@ BarWidget {
     { label: strings.t("menu.dynamic"), kind: "color", sub: dynamicColor ? strings.t("state.on") : strings.t("state.off") },
     { label: strings.t("menu.remote"), kind: "remote", sub: remoteArtwork ? strings.t("state.on") : strings.t("state.off") },
     { label: strings.t("menu.top"), kind: "top", sub: alwaysOnTop ? strings.t("state.on") : strings.t("state.off") },
-    { label: strings.t("menu.font"), kind: "open", arg: "font", sub: fontLabel }
+    { label: strings.t("menu.font"), kind: "open", arg: "font", sub: fontLabel },
+    { label: strings.t("menu.visualizer"), kind: "open", arg: "visualizer", sub: visualizerLabel }
+  ])
+  readonly property var visualizerItems: sortMenu([
+    { label: strings.t("visualizer.none"), kind: "visualizer", arg: "None", sub: visualizer === "None" ? "✓" : "" },
+    { label: strings.t("visualizer.pulse"), kind: "visualizer", arg: "Pulse", sub: visualizer === "Pulse" ? "✓" : "" },
+    { label: strings.t("visualizer.aurora"), kind: "visualizer", arg: "Aurora", sub: visualizer === "Aurora" ? "✓" : "" }
   ])
   readonly property var fontItems: sortMenu([
     { label: strings.t("font.chicago"), kind: "font", arg: "Chicago LFL", sub: fontChoice === "Chicago LFL" ? "✓" : "", fontFamily: chicagoFontFamily },
@@ -473,6 +492,7 @@ BarWidget {
   function setDynamic(on) { writeSetting("dynamicColor", on) }
   function setAlwaysOnTop(on) { writeSetting("alwaysOnTop", on) }
   function setFont(choice) { writeSetting("font", SafeText.fontChoice(choice)) }
+  function setVisualizer(choice) { writeSetting("visualizer", Visualizer.choice(choice)) }
   function setRemoteArtwork(on) {
     writeSetting("remoteArtwork", on)
     if (on) dismissRemoteNotice()
@@ -531,9 +551,9 @@ BarWidget {
       idleTimer.restart()
     } else if (where === "menu") {
       goNow()
-    } else if (where === "font") {
+    } else if (where === "font" || where === "visualizer") {
       screenName = "settings"
-      sel = menuIndexFor(settingItems, "font")
+      sel = menuIndexFor(settingItems, where)
       topIndex = 0
       clampScroll()
       idleTimer.restart()
@@ -570,6 +590,7 @@ BarWidget {
     else if (item.kind === "remote") setRemoteArtwork(!remoteArtwork)
     else if (item.kind === "top") setAlwaysOnTop(!alwaysOnTop)
     else if (item.kind === "font") setFont(item.arg)
+    else if (item.kind === "visualizer") setVisualizer(item.arg)
     else if (item.kind === "recent") raisePlayer()
   }
   function nudgeVolume(dir) {
@@ -703,6 +724,7 @@ BarWidget {
     var rgb = Color.sampleGrid(pixels, side, side)
     var an = Color.anodize(rgb[0], rgb[1], rgb[2])
     sampledColor = Qt.rgba(an[0], an[1], an[2], 1)
+    artPalette = Color.samplePalette(pixels, side, side)
     artLive = true
     return true
   }
@@ -787,6 +809,22 @@ BarWidget {
   }
 
   PwObjectTracker { objects: sink ? [sink] : [] }
+
+  // The shell exposes the theme's accent but not its magenta and cyan.
+  FileView {
+    id: themeFile
+    path: Commons.Color.currentThemePath + "/colors.toml"
+    watchChanges: false
+    printErrors: false
+    onLoaded: root.themeToml = text()
+    onLoadFailed: root.themeToml = ""
+  }
+  Connections {
+    target: Commons.Color
+    function onAccentChanged() { themeFile.reload() }
+    function onBackgroundChanged() { themeFile.reload() }
+    function onForegroundChanged() { themeFile.reload() }
+  }
 
   FileView {
     id: historyFile
@@ -1065,7 +1103,18 @@ BarWidget {
     }
     // While dragging, the whole screen keeps the pointer so the iPod can
     // cross the spot the mask was a frame ago. Otherwise only the body takes clicks.
-    mask: Region { item: root.moving ? popup.contentItem : (root.popupOpen ? ipodBody : null) }
+    mask: Region { item: root.moving ? popup.contentItem : (root.popupOpen ? clickArea : null) }
+
+    // Where ClickWheel comes to rest. The mask doesn't notice its item being moved
+    // or scaled by a parent, so following the body itself would leave the mask
+    // where the slide began, with the bottom of the wheel dead to clicks.
+    Item {
+      id: clickArea
+      x: popup.bodyX
+      y: popup.bodyY
+      width: popup.ipodW
+      height: popup.ipodH
+    }
 
     HyprlandFocusGrab {
       active: root.popupOpen && !root.alwaysOnTop
@@ -1434,8 +1483,10 @@ BarWidget {
                     elide: Text.ElideRight
                   }
                   Text {
+                    id: emptyHint
                     width: parent.width
                     visible: !root.hasTrack
+                    opacity: root.showingVolume ? 0 : 1
                     textFormat: Text.PlainText
                     text: strings.t("empty.hint")
                     color: "#bfffffff"
@@ -1465,65 +1516,39 @@ BarWidget {
                     elide: Text.ElideRight
                   }
 
-                  // Volume overlay (shows whenever the wheel adjusts volume).
-                  Row {
-                    width: parent.width
-                    spacing: Style.space(6)
-                    visible: root.showingVolume
-                    Text {
-                      id: volIcon
-                      textFormat: Text.PlainText
-                      text: root.volumeGlyph
-                      color: "#ffffff"
-                      font.pixelSize: Style.font.caption
-                      font.family: root.iconFont
-                      anchors.verticalCenter: parent.verticalCenter
-                    }
-                    Rectangle {
-                      width: Math.max(20, parent.width - volIcon.implicitWidth - volPct.implicitWidth - Style.space(12))
-                      height: Style.space(5)
-                      radius: height / 2
-                      color: "#44ffffff"
-                      anchors.verticalCenter: parent.verticalCenter
-                      Rectangle {
-                        width: parent.width * root.outputLevel
-                        height: parent.height
-                        radius: height / 2
-                        color: "#ffffff"
-                      }
-                    }
-                    Text {
-                      id: volPct
-                      textFormat: Text.PlainText
-                      text: Math.round(root.outputLevel * 100) + "%"
-                      color: "#d9ffffff"
-                      font.family: root.ipodFont
-                      font.pixelSize: Style.font.caption
-                      anchors.verticalCenter: parent.verticalCenter
-                    }
-                  }
-
                   // Scrubbable progress bar.
                   Item {
                     id: progressWrap
                     width: parent.width
-                    height: Style.space(8)
-                    visible: root.hasTrack && !root.showingVolume && root.trackLength > 0
+                    height: Style.space(8) + trackFill.headroom
+                    // The bar's middle. Blocks stand above it, so it sits low.
+                    readonly property real axis: height - Style.space(8) / 2
+                    visible: root.hasTrack && root.trackLength > 0
+                    opacity: root.showingVolume ? 0 : 1
 
                     Rectangle {
                       id: progressTrack
                       anchors.left: parent.left
                       anchors.right: parent.right
-                      anchors.verticalCenter: parent.verticalCenter
+                      y: Math.round(progressWrap.axis - height / 2)
                       height: Style.space(4)
                       radius: height / 2
                       color: "#44ffffff"
 
-                      Rectangle {
-                        width: parent.width * (root.displayPos / root.trackLength)
-                        height: parent.height
-                        radius: height / 2
-                        color: "#ffffff"
+                      TrackFill {
+                        id: trackFill
+                        anchors.fill: parent
+                        mode: root.visualizer
+                        fraction: root.trackLength > 0 ? root.displayPos / root.trackLength : 0
+                        playing: root.isPlaying
+                        shown: root.popupOpen && root.screenName === "now" && progressWrap.visible
+                        node: root.sink
+                        toneA: Qt.rgba(root.palette[0][0], root.palette[0][1], root.palette[0][2], 1)
+                        toneB: Qt.rgba(root.palette[1][0], root.palette[1][1], root.palette[1][2], 1)
+                        toneC: Qt.rgba(root.palette[2][0], root.palette[2][1], root.palette[2][2], 1)
+                        Behavior on toneA { ColorAnimation { duration: Style.duration(550); easing.type: Easing.OutCubic } }
+                        Behavior on toneB { ColorAnimation { duration: Style.duration(550); easing.type: Easing.OutCubic } }
+                        Behavior on toneC { ColorAnimation { duration: Style.duration(550); easing.type: Easing.OutCubic } }
                       }
                     }
 
@@ -1533,7 +1558,7 @@ BarWidget {
                       height: width
                       radius: width / 2
                       color: "#ffffff"
-                      anchors.verticalCenter: parent.verticalCenter
+                      y: Math.round(progressWrap.axis - height / 2)
                       x: Math.max(0, Math.min(parent.width - width, parent.width * (root.displayPos / root.trackLength) - width / 2))
                       Behavior on width { NumberAnimation { duration: Style.duration(120) } }
                     }
@@ -1544,7 +1569,7 @@ BarWidget {
                       anchors.topMargin: -Style.space(6)
                       anchors.bottomMargin: -Style.space(6)
                       hoverEnabled: true
-                      enabled: root.canSeek
+                      enabled: root.canSeek && !root.showingVolume
                       cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                       onPressed: function(mouse) {
                         root.scrubbing = true
@@ -1565,9 +1590,12 @@ BarWidget {
                   }
 
                   Item {
+                    id: timeRow
                     width: parent.width
                     height: elapsed.implicitHeight
-                    visible: root.hasTrack && !root.showingVolume
+                    visible: root.hasTrack
+                    // Without a progress bar, the volume takes this line.
+                    opacity: root.showingVolume && !progressWrap.visible ? 0 : 1
                     Text {
                       id: elapsed
                       anchors.left: parent.left
@@ -1586,6 +1614,51 @@ BarWidget {
                       font.family: root.ipodFont
                       font.pixelSize: Style.font.caption
                     }
+                  }
+                }
+
+                // Volume (shows whenever the wheel adjusts it). Laid over the progress
+                // bar, outside the column, so the text above never moves.
+                Row {
+                  anchors.left: nowText.left
+                  anchors.right: nowText.right
+                  y: {
+                    var line = root.hasTrack ? timeRow : emptyHint
+                    var middle = progressWrap.visible ? progressWrap.y + progressWrap.axis : line.y + line.height / 2
+                    return Math.round(nowText.y + middle - height / 2)
+                  }
+                  spacing: Style.space(6)
+                  visible: root.showingVolume
+                  Text {
+                    id: volIcon
+                    textFormat: Text.PlainText
+                    text: root.volumeGlyph
+                    color: "#ffffff"
+                    font.pixelSize: Style.font.caption
+                    font.family: root.iconFont
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+                  Rectangle {
+                    width: Math.max(20, parent.width - volIcon.implicitWidth - volPct.implicitWidth - Style.space(12))
+                    height: Style.space(5)
+                    radius: height / 2
+                    color: "#44ffffff"
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle {
+                      width: parent.width * root.outputLevel
+                      height: parent.height
+                      radius: height / 2
+                      color: "#ffffff"
+                    }
+                  }
+                  Text {
+                    id: volPct
+                    textFormat: Text.PlainText
+                    text: Math.round(root.outputLevel * 100) + "%"
+                    color: "#d9ffffff"
+                    font.family: root.ipodFont
+                    font.pixelSize: Style.font.caption
+                    anchors.verticalCenter: parent.verticalCenter
                   }
                 }
               }

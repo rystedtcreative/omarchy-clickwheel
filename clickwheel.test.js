@@ -1,6 +1,7 @@
 const assert = require("assert")
 const Color = require("./Color.js")
 const SafeText = require("./SafeText.js")
+const Visualizer = require("./Visualizer.js")
 
 assert.deepEqual(SafeText.plain("<img src=\"https://example.invalid/tracker\">", 180), "img src=\"https://example.invalid/tracker\"")
 assert.equal(SafeText.plain("a&b<c>\n\td", 180), "abc d")
@@ -141,6 +142,64 @@ for (var g = 0; g < 16 * 16; g++) {
 }
 const monoPicked = Color.sampleGrid(mono, 16, 16)
 assert.ok(Math.abs(monoPicked[0] - monoPicked[1]) < 0.01 && Math.abs(monoPicked[1] - monoPicked[2]) < 0.01, "monochrome stays neutral")
+
+// Aurora's palette: three colors, from the cover where it has them.
+const hueOf = rgb => Color.rgbToHsl(rgb[0], rgb[1], rgb[2])
+const gap = (x, y) => Math.min(Math.abs(x - y), 1 - Math.abs(x - y))
+const cover = colors => {
+  const out = []
+  for (let i = 0; i < 256; i++) out.push(...colors[Math.floor(i * colors.length / 256)], 255)
+  return out
+}
+const three = Color.samplePalette(cover([[220, 30, 40], [30, 200, 60], [40, 70, 230]]), 16, 16).map(hueOf)
+for (const want of [0, 1 / 3, 2 / 3]) assert.ok(three.some(c => gap(c[0], want) < 0.05), "each cover hue is kept")
+for (const c of three) assert.ok(c[2] > 0.55 && c[2] < 0.75, "aurora colors are bright enough to read")
+const single = Color.samplePalette(pixels, 16, 16).map(hueOf)
+assert.equal(single.length, 3)
+assert.ok(gap(single[0][0], single[1][0]) > 0.05 && gap(single[1][0], single[2][0]) > 0.05, "one-color covers get neighboring shades")
+for (const c of Color.samplePalette(mono, 16, 16).map(hueOf)) assert.ok(c[1] < 0.3, "monochrome covers get silver")
+assert.equal(Color.samplePalette(null, 0, 0).length, 3)
+const themed = Color.themePalette([0.49, 0.51, 0.85], 'bright_cyan = "#ffffff"\nmagenta = "#c89dc1"\ncyan = "#a3bfd1"\n')
+assert.ok(Math.abs(themed[1][0] - 0xc8 / 255) < 0.01 && Math.abs(themed[2][2] - 0xd1 / 255) < 0.01, "theme colors are kept as they are")
+assert.equal(Color.themePalette([0.49, 0.51, 0.85], "").length, 3)
+assert.deepEqual(Color.cycle(themed, 0), Color.cycle(themed, 1))
+
+assert.equal(Visualizer.choice(undefined), "None")
+assert.equal(Visualizer.choice("sparkle"), "None")
+assert.equal(Visualizer.choice("aurora"), "Aurora")
+const manifest = require("./manifest.json").barWidget
+for (const option of manifest.schema.find(s => s.key === "visualizer").options) assert.equal(Visualizer.choice(option), option)
+
+// A beat twice a second, loud and then 20 dB quieter: both should move.
+for (const gain of [0.8, 0.08]) {
+  let motion = Visualizer.start()
+  let cols = []
+  let low = 1
+  let high = 0
+  let tallest = 0
+  for (let t = 0; t < 12; t += 0.05) {
+    motion = Visualizer.follow(motion, Math.cbrt(gain * (0.06 + 0.94 * Math.exp(-(t % 0.5) * 7))), 0.05)
+    cols = Visualizer.columns(cols, 30, motion, 0.05)
+    assert.ok(cols.every(c => c >= 0 && c <= Visualizer.BLOCKS))
+    if (t > 6) {
+      low = Math.min(low, motion.energy)
+      high = Math.max(high, motion.energy)
+      tallest = Math.max(tallest, ...cols)
+    }
+  }
+  assert.ok(high - low > 0.3, "beats show at any level")
+  assert.ok(tallest > Visualizer.BLOCKS * 0.6 && new Set(cols.map(Math.round)).size > 1, "columns differ")
+  for (let t = 0; t < 2; t += 0.05) {
+    motion = Visualizer.follow(motion, 0, 0.05)
+    cols = Visualizer.columns(cols, 30, motion, 0.05)
+  }
+  assert.ok(motion.energy === 0 && cols.every(c => c === 0), "silence settles to the plain bar")
+}
+
+const reach = energy => Visualizer.curtain(50, 3, energy, 1).reduce((sum, ray) => sum + ray.reach, 0)
+assert.ok(reach(1) > reach(0) * 1.2, "louder music reaches further down")
+for (const ray of Visualizer.curtain(50, 3, 1, 1)) assert.ok(ray.reach > 0 && ray.reach <= 1 && ray.light <= 1)
+for (const ray of Visualizer.curtain(50, 3, 0, 0)) assert.ok(ray.reach === 0 && ray.light === 0, "a pause draws it back in")
 
 assert.equal(Color.ink(1, 1, 1), "#1a1b1e")
 assert.equal(Color.ink(0.1, 0.1, 0.12), "#fbfbfc")

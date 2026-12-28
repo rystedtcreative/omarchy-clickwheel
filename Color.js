@@ -64,6 +64,18 @@ function sampleGrid(data, width, height) {
   var fallback = [0.45, 0.47, 0.5]
   if (!data || !(width > 0) || !(height > 0)) return fallback
 
+  var hues = hueBins(data, width, height)
+  var best = -1
+  for (var k = 0; k < hues.bins.length; k++) {
+    if (hues.bins[k].score > (best < 0 ? 0 : hues.bins[best].score)) best = k
+  }
+  if (best >= 0 && hues.bins[best].score > 0.001) return hues.bins[best].rgb
+  return hues.neutral || fallback
+}
+
+// Chromatic pixels by hue: each bin's weight and average color, with a share of
+// its neighbors. `neutral` is the average over everything, or null.
+function hueBins(data, width, height) {
   var B = 18
   var binW = new Array(B).fill(0)
   var binR = new Array(B).fill(0)
@@ -112,30 +124,99 @@ function sampleGrid(data, width, height) {
     }
   }
 
-  var bestBin = -1
-  var bestScore = 0
+  var bins = []
   for (var k = 0; k < B; k++) {
-    var prev = (k - 1 + B) % B
-    var next = (k + 1) % B
-    var score = binW[k] + 0.35 * binW[prev] + 0.35 * binW[next]
-    if (score > bestScore) {
-      bestScore = score
-      bestBin = k
+    var p = (k - 1 + B) % B
+    var n = (k + 1) % B
+    var score = binW[k] + 0.35 * binW[p] + 0.35 * binW[n]
+    bins.push({
+      score: score,
+      rgb: score > 0 ? [
+        (binR[k] + 0.35 * binR[p] + 0.35 * binR[n]) / score,
+        (binG[k] + 0.35 * binG[p] + 0.35 * binG[n]) / score,
+        (binB[k] + 0.35 * binB[p] + 0.35 * binB[n]) / score
+      ] : null
+    })
+  }
+  return {
+    bins: bins,
+    neutral: neuW < 0.001 ? null : [neuR / neuW, neuG / neuW, neuB / neuW]
+  }
+}
+
+var SILVER = [[0.60, 0.62, 0.66], [0.92, 0.93, 0.95], [0.74, 0.77, 0.82]]
+
+function hueGap(a, b) {
+  var d = Math.abs(a - b) % 1
+  return Math.min(d, 1 - d)
+}
+
+// Bright enough to glow over the darkened cover, where the shell's anodized
+// tones would sink into it.
+function glow(rgb) {
+  var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2])
+  return hslToRgb(hsl[0], clamp(hsl[1], 0.55, 0.92), clamp(hsl[2], 0.58, 0.72))
+}
+
+// Tops a list of one or two colors up to three with neighboring hues.
+function fillPalette(colors) {
+  var out = colors.slice(0, 3)
+  if (out.length === 0) return SILVER.slice()
+  var base = rgbToHsl(out[0][0], out[0][1], out[0][2])
+  if (base[1] < 0.10 && out.length === 1) return SILVER.slice()
+  var turns = [0.09, -0.09, 0.18]
+  for (var i = 0; i < turns.length && out.length < 3; i++) {
+    var hue = base[0] + turns[i]
+    var clear = true
+    for (var j = 1; j < out.length; j++) {
+      if (hueGap(hue, rgbToHsl(out[j][0], out[j][1], out[j][2])[0]) < 0.06) clear = false
     }
+    if (clear) out.push(hslToRgb(hue - Math.floor(hue), base[1], base[2]))
   }
+  while (out.length < 3) out.push(mix(out[0], [1, 1, 1], 0.4))
+  return out
+}
 
-  if (bestBin >= 0 && bestScore > 0.001) {
-    var p = (bestBin - 1 + B) % B
-    var n = (bestBin + 1) % B
-    var totalW = binW[bestBin] + 0.35 * binW[p] + 0.35 * binW[n]
-    var sumR = binR[bestBin] + 0.35 * binR[p] + 0.35 * binR[n]
-    var sumG = binG[bestBin] + 0.35 * binG[p] + 0.35 * binG[n]
-    var sumB = binB[bestBin] + 0.35 * binB[p] + 0.35 * binB[n]
-    return [sumR / totalW, sumG / totalW, sumB / totalW]
+// Three colors from the cover, its strongest hues at least 60 degrees apart.
+function samplePalette(data, width, height) {
+  if (!data || !(width > 0) || !(height > 0)) return SILVER.slice()
+  var bins = hueBins(data, width, height).bins.filter(function(bin) { return bin.score > 0.001 })
+  bins.sort(function(a, b) { return b.score - a.score })
+  var picked = []
+  for (var i = 0; i < bins.length && picked.length < 3; i++) {
+    if (bins[i].score < bins[0].score * 0.03) break
+    var hue = rgbToHsl(bins[i].rgb[0], bins[i].rgb[1], bins[i].rgb[2])[0]
+    var apart = picked.every(function(rgb) { return hueGap(hue, rgbToHsl(rgb[0], rgb[1], rgb[2])[0]) >= 0.16 })
+    if (apart) picked.push(bins[i].rgb)
   }
+  return fillPalette(picked.map(glow))
+}
 
-  if (neuW < 0.001) return fallback
-  return [neuR / neuW, neuG / neuW, neuB / neuW]
+function parseHex(value) {
+  var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(value || ""))
+  return m ? [parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255] : null
+}
+
+// The theme's accent, magenta and cyan, from the text of its colors.toml. Only
+// lightness is held to a readable range, so the colors stay the theme's own.
+function themePalette(accent, toml) {
+  var colors = [accent]
+  var names = ["magenta", "cyan"]
+  for (var i = 0; i < names.length; i++) {
+    var m = new RegExp("^\\s*" + names[i] + "\\s*=\\s*[\"'](#[0-9a-fA-F]{6})[\"']", "m").exec(String(toml || ""))
+    if (m) colors.push(parseHex(m[1]))
+  }
+  return fillPalette(colors.map(function(rgb) {
+    var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2])
+    return hslToRgb(hsl[0], hsl[1], clamp(hsl[2], 0.52, 0.82))
+  }))
+}
+
+// A point on the loop through these colors; whole numbers are the same point.
+function cycle(colors, at) {
+  var t = (at - Math.floor(at)) * colors.length
+  var i = Math.floor(t) % colors.length
+  return mix(colors[i], colors[(i + 1) % colors.length], smoothstep(0, 1, t - Math.floor(t)))
 }
 
 function mix(a, b, t) {
@@ -156,6 +237,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     anodize: anodize,
     sampleGrid: sampleGrid,
+    samplePalette: samplePalette,
+    themePalette: themePalette,
+    cycle: cycle,
     mix: mix,
     ink: ink,
     rgbToHsl: rgbToHsl
