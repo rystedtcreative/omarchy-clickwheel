@@ -27,6 +27,14 @@ BarWidget {
     id: chicagoFontLoader
     source: Qt.resolvedUrl("fonts/ChicagoFLF.ttf")
   }
+  FontLoader {
+    id: openMonoRegularLoader
+    source: Qt.resolvedUrl("fonts/OpenMonoKinky-Regular.ttf")
+  }
+  FontLoader {
+    id: openMonoBoldLoader
+    source: Qt.resolvedUrl("fonts/OpenMonoKinky-Bold.ttf")
+  }
 
   readonly property string iconFont: root.bar ? root.bar.fontFamily : Style.font.family
   readonly property string fontChoice: SafeText.fontChoice(setting("font", "Chicago LFL"))
@@ -36,8 +44,9 @@ BarWidget {
     return strings.t("font.chicago")
   }
   readonly property string chicagoFontFamily: chicagoFontLoader.status === FontLoader.Ready ? chicagoFontLoader.name : "ChicagoFLF"
+  readonly property string openMonoFontFamily: openMonoRegularLoader.status === FontLoader.Ready ? openMonoRegularLoader.name : "OpenMono Kinky"
   readonly property string systemFont: Style.font.family || (root.bar ? root.bar.fontFamily : "Adwaita Sans")
-  readonly property string ipodFont: SafeText.resolveFont(fontChoice, chicagoFontFamily, systemFont)
+  readonly property string ipodFont: SafeText.resolveFont(fontChoice, chicagoFontFamily, openMonoFontFamily, systemFont)
 
   property string preferredPlayerKey: ""
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
@@ -222,7 +231,7 @@ BarWidget {
   ])
   readonly property var fontItems: sortMenu([
     { label: strings.t("font.chicago"), kind: "font", arg: "Chicago LFL", sub: fontChoice === "Chicago LFL" ? "✓" : "", fontFamily: chicagoFontFamily },
-    { label: strings.t("font.openmono"), kind: "font", arg: "OpenMono Kinky", sub: fontChoice === "OpenMono Kinky" ? "✓" : "", fontFamily: "OpenMono Kinky" },
+    { label: strings.t("font.openmono"), kind: "font", arg: "OpenMono Kinky", sub: fontChoice === "OpenMono Kinky" ? "✓" : "", fontFamily: openMonoFontFamily },
     { label: strings.t("font.system"), kind: "font", arg: "Omarchy System", sub: fontChoice === "Omarchy System" ? "✓" : "", fontFamily: systemFont }
   ])
   readonly property var playerItems: {

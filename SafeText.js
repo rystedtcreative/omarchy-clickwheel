@@ -268,9 +268,9 @@ function fontChoice(value) {
   return "Chicago LFL"
 }
 
-function resolveFont(choice, chicagoFamily, systemFamily) {
+function resolveFont(choice, chicagoFamily, openMonoFamily, systemFamily) {
   var key = fontChoice(choice)
-  if (key === "OpenMono Kinky") return "OpenMono Kinky"
+  if (key === "OpenMono Kinky") return String(openMonoFamily || "").trim() || "OpenMono Kinky"
   if (key === "Omarchy System") return String(systemFamily || "").trim() || "Adwaita Sans"
   return String(chicagoFamily || "").trim() || "ChicagoFLF"
 }

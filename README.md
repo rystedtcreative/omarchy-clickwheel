@@ -31,7 +31,7 @@ Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/vol
 - **Players & Recently Played** — Switch between active MPRIS players, browse your last 20 played tracks, seek back 15s / ahead 30s (or click/drag directly on the progress bar), and jump to Omarchy's audio output panel.
 - **Draggable & persistent placement** — Drag ClickWheel by its status bar or metallic bezel to place it anywhere on the screen; it remembers its position per monitor.
 - **Always on Top mode** — Keep ClickWheel pinned above other windows until you dismiss it from the bar or with a keybinding.
-- **Selectable retro & system fonts** — Defaults to bundled **Chicago LFL** (`ChicagoFLF`, public domain), with **OpenMono Kinky** and **Omarchy System** (tracks your current Omarchy system font) available under **Settings → Font**, each previewed in its own typeface.
+- **Selectable retro & system fonts** — Defaults to bundled **Chicago LFL** (`ChicagoFLF`, public domain), with bundled **OpenMono Kinky** and **Omarchy System** (tracks your current Omarchy system font) available under **Settings → Font**, each previewed in its own typeface.
 - **Omarchy-native** — Follows `omarchy toggle animations`, supports both horizontal and vertical bars, and works with transparent bars.
 
 ## Install
