@@ -98,6 +98,20 @@ BarWidget {
     var value = setting("remoteArtwork", false)
     return value === true || value === "true" || value === 1
   }
+  // Percent of the standard size. resizeLive stands in for it during a drag.
+  property real resizeLive: 0
+  readonly property real zoom: {
+    var percent = resizeLive > 0 ? resizeLive : SafeText.sizePercent(setting("size", 100))
+    var screen = popup.screen
+    if (!screen) return percent / 100
+    return SafeText.fitPercent(percent, screen.width - popup.edgeMargin * 2, screen.height - popup.edgeMargin * 2,
+      Style.spaceReal(254), Style.spaceReal(438)) / 100
+  }
+  onZoomChanged: if (popupOpen) settlePlace()
+  // Style.space and font sizes at ClickWheel's own size. Laying it out again at
+  // each size, rather than scaling the item, keeps text and hairlines sharp.
+  function ps(px) { return Math.max(1, Math.round(Style.spaceReal(px) * zoom)) }
+  function fontPx(px) { return Math.max(1, Math.round(px * zoom)) }
   readonly property string visualizer: Visualizer.choice(setting("visualizer", "None"))
   readonly property string visualizerLabel: strings.t("visualizer." + visualizer.toLowerCase())
   property string themeToml: ""
@@ -171,6 +185,9 @@ BarWidget {
   property real grabGlobalY: 0
   property real grabBodyX: 0
   property real grabBodyY: 0
+  property real grabBodyW: 0
+  property real grabBodyH: 0
+  property real grabPercent: 100
   readonly property string barLabel: {
     if (!hasTrack) return ""
     return artist !== "" ? title + "  ·  " + artist : title
@@ -292,7 +309,7 @@ BarWidget {
     if (out.length === 0) out.push({ label: strings.t("empty.controls"), kind: "none" })
     return out.length > 1 ? sortMenu(out) : out
   }
-  readonly property int rowH: Math.round(Style.space(27))
+  readonly property int rowH: ps(27)
   readonly property int menuRows: Math.max(1, Math.floor(menuArea.height / rowH))
   readonly property var shownItems: {
     var out = []
@@ -388,6 +405,9 @@ BarWidget {
     grabGlobalY = g.y
     grabBodyX = popup.bodyX
     grabBodyY = popup.bodyY
+    grabBodyW = popup.ipodW
+    grabBodyH = popup.ipodH
+    grabPercent = zoom * 100
     placeGrabbed = true
     placeMoved = false
   }
@@ -420,6 +440,63 @@ BarWidget {
     moving = false
     if (!moved) return
     savePlace()
+  }
+
+  // Resize from the corner at cx, cy (-1 or 1 each way). The opposite corner
+  // stays where it was when the drag began, and ClickWheel stops at the screen edge.
+  function resizeTo(percent, cx, cy) {
+    var info = screenInfo()
+    if (!info) return
+    var right = grabBodyX + grabBodyW
+    var bottom = grabBodyY + grabBodyH
+    var roomW = cx > 0 ? info.screen.width - popup.edgeMargin - grabBodyX : right - popup.edgeMargin
+    var roomH = cy > 0 ? info.screen.height - popup.edgeMargin - grabBodyY : bottom - popup.edgeMargin
+    resizeLive = SafeText.fitPercent(percent, roomW, roomH, Style.spaceReal(254), Style.spaceReal(438))
+    var placed = clampScreen(cx > 0 ? grabBodyX : right - popup.ipodW, cy > 0 ? grabBodyY : bottom - popup.ipodH)
+    if (!placed) return
+    popup.bodyX = placed.x
+    popup.bodyY = placed.y
+    placeNx = placed.x / info.screen.width
+    placeNy = placed.y / info.screen.height
+    placeCustom = true
+  }
+
+  function updateResize(item, mouse, cx, cy) {
+    if (!placeGrabbed || !(mouse.buttons & Qt.LeftButton)) return
+    var g = item.mapToGlobal(mouse.x, mouse.y)
+    if (!g || !isFinite(g.x) || !isFinite(g.y)) return
+    var dx = g.x - grabGlobalX
+    var dy = g.y - grabGlobalY
+    if (!placeMoved) {
+      if (dx * dx + dy * dy < 16) return
+      placeMoved = true
+      placeFromUser = true
+      moving = true
+    }
+    resizeTo(SafeText.dragPercent(grabPercent, grabBodyW, grabBodyH, dx * cx, dy * cy), cx, cy)
+  }
+
+  function endResize(cx, cy) {
+    var moved = placeMoved
+    if (moved) saveSize(resizeLive, cx, cy)
+    placeGrabbed = false
+    placeMoved = false
+    moving = false
+  }
+
+  // Settle on a whole percent, the form the setting keeps.
+  function saveSize(percent, cx, cy) {
+    resizeTo(Math.floor(percent), cx, cy)
+    writeSetting("size", SafeText.sizePercent(Math.floor(resizeLive)))
+    resizeLive = 0
+    savePlace()
+  }
+
+  function resetSize(cx, cy) {
+    placeFromUser = true
+    moving = true
+    saveSize(100, cx, cy)
+    moving = false
   }
 
   function open() {
@@ -1059,12 +1136,12 @@ BarWidget {
     id: popup
 
     readonly property var anchorWindow: button ? button.QsWindow.window : null
-    readonly property int shadowPadX: Math.round(Style.space(26))
-    readonly property int shadowPadTop: Math.round(Style.space(14))
-    readonly property int shadowPadBottom: Math.round(Style.space(34))
-    readonly property int ipodW: Math.round(Style.space(254))
-    readonly property int ipodH: Math.round(Style.space(438))
-    readonly property real ipodRadius: Math.round(Style.space(24))
+    readonly property int shadowPadX: Math.round(root.ps(26))
+    readonly property int shadowPadTop: Math.round(root.ps(14))
+    readonly property int shadowPadBottom: Math.round(root.ps(34))
+    readonly property int ipodW: Math.round(root.ps(254))
+    readonly property int ipodH: Math.round(root.ps(438))
+    readonly property real ipodRadius: Math.round(root.ps(24))
     readonly property int edgeMargin: Style.gapsOut
     property real bodyX: 0
     property real bodyY: 0
@@ -1146,7 +1223,7 @@ BarWidget {
       transformOrigin: !root.bar || root.bar.position === "top" ? Item.Top
         : root.bar.position === "bottom" ? Item.Bottom
         : root.bar.position === "left" ? Item.Left : Item.Right
-      readonly property real slideDist: Style.space(28) * (1 - shown)
+      readonly property real slideDist: root.ps(28) * (1 - shown)
 
       // Offscreen silhouette for the soft physical drop shadow.
       Rectangle {
@@ -1168,7 +1245,7 @@ BarWidget {
         shadowColor: "#c8000000"
         shadowBlur: 0.92
         shadowHorizontalOffset: 0
-        shadowVerticalOffset: Style.space(10)
+        shadowVerticalOffset: root.ps(10)
         shadowScale: 1.0
       }
 
@@ -1241,16 +1318,16 @@ BarWidget {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.top: parent.top
-          anchors.leftMargin: Style.space(16)
-          anchors.rightMargin: Style.space(16)
-          anchors.topMargin: Style.space(16)
+          anchors.leftMargin: root.ps(16)
+          anchors.rightMargin: root.ps(16)
+          anchors.topMargin: root.ps(16)
           height: Math.round(ipodBody.height * 0.48)
 
           // Subtle machined lip around the screen cutout.
           Rectangle {
             anchors.fill: parent
             anchors.margins: -1
-            radius: Style.space(10)
+            radius: root.ps(10)
             color: "transparent"
             border.color: "#28ffffff"
             border.width: 1
@@ -1258,7 +1335,7 @@ BarWidget {
 
           Rectangle {
             anchors.fill: parent
-            radius: Style.space(9)
+            radius: root.ps(9)
             color: "#090a0d"
             border.color: "#44000000"
             border.width: 1
@@ -1267,7 +1344,7 @@ BarWidget {
             Rectangle {
               id: lcdMask
               anchors.fill: lcdContent
-              radius: Style.space(6)
+              radius: root.ps(6)
               color: "#ffffff"
               visible: false
               layer.enabled: true
@@ -1276,7 +1353,7 @@ BarWidget {
             Item {
               id: lcdContent
               anchors.fill: parent
-              anchors.margins: Style.space(3)
+              anchors.margins: root.ps(3)
               layer.enabled: true
               layer.effect: MultiEffect {
                 maskEnabled: true
@@ -1309,9 +1386,9 @@ BarWidget {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.topMargin: statusBar.height
-                anchors.margins: Style.space(8)
-                height: remoteNoticeCol.implicitHeight + Style.space(12)
-                radius: Style.space(6)
+                anchors.margins: root.ps(8)
+                height: remoteNoticeCol.implicitHeight + root.ps(12)
+                radius: root.ps(6)
                 color: "#e6121418"
                 z: 20
                 Column {
@@ -1319,15 +1396,15 @@ BarWidget {
                   anchors.left: parent.left
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  anchors.margins: Style.space(8)
-                  spacing: Style.space(3)
+                  anchors.margins: root.ps(8)
+                  spacing: root.ps(3)
                   Text {
                     width: parent.width
                     textFormat: Text.PlainText
                     text: strings.t("notice.remote.title")
                     color: "#ffffff"
                     font.family: root.ipodFont
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fontPx(Style.font.caption)
                     font.bold: true
                     wrapMode: Text.WordWrap
                   }
@@ -1337,7 +1414,7 @@ BarWidget {
                     text: strings.t("notice.remote.body")
                     color: "#d9ffffff"
                     font.family: root.ipodFont
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fontPx(Style.font.caption)
                     wrapMode: Text.WordWrap
                   }
                 }
@@ -1349,7 +1426,7 @@ BarWidget {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: Style.space(22)
+                height: root.ps(22)
                 z: 10
                 gradient: Gradient {
                   GradientStop { position: 0.0; color: "#f7f8fa" }
@@ -1368,25 +1445,25 @@ BarWidget {
                 Text {
                   id: playMark
                   anchors.left: parent.left
-                  anchors.leftMargin: Style.space(7)
+                  anchors.leftMargin: root.ps(7)
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
                   text: root.isPlaying ? "\u{F040A}" : "\u{F03E4}"
                   color: root.isPlaying ? "#2463cc" : "#525660"
                   font.family: root.iconFont
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: root.fontPx(Style.font.caption)
                 }
                 Text {
                   anchors.left: playMark.right
                   anchors.right: batteryMark.left
                   anchors.verticalCenter: parent.verticalCenter
-                  anchors.leftMargin: Style.space(4)
-                  anchors.rightMargin: Style.space(4)
+                  anchors.leftMargin: root.ps(4)
+                  anchors.rightMargin: root.ps(4)
                   textFormat: Text.PlainText
                   text: root.screenTitle
                   color: "#1a1c20"
                   font.family: root.ipodFont
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: root.fontPx(Style.font.caption)
                   font.bold: true
                   horizontalAlignment: Text.AlignHCenter
                   elide: Text.ElideRight
@@ -1394,15 +1471,15 @@ BarWidget {
                 Item {
                   id: batteryMark
                   anchors.right: parent.right
-                  anchors.rightMargin: Style.space(7)
+                  anchors.rightMargin: root.ps(7)
                   anchors.verticalCenter: parent.verticalCenter
-                  width: root.batteryPresent ? Style.space(18) : playMark.implicitWidth
-                  height: Style.space(10)
+                  width: root.batteryPresent ? root.ps(18) : playMark.implicitWidth
+                  height: root.ps(10)
 
                   Rectangle {
                     visible: root.batteryPresent
                     anchors.fill: parent
-                    anchors.rightMargin: Style.space(2)
+                    anchors.rightMargin: root.ps(2)
                     color: "#22ffffff"
                     border.color: "#4a4e57"
                     border.width: 1
@@ -1410,7 +1487,7 @@ BarWidget {
                   }
                   Rectangle {
                     visible: root.batteryPresent
-                    width: Style.space(2)
+                    width: root.ps(2)
                     height: parent.height * 0.45
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
@@ -1421,7 +1498,7 @@ BarWidget {
                     visible: root.batteryPresent
                     x: 2
                     y: 2
-                    width: Math.max(0, (parent.width - Style.space(2) - 4) * root.batteryLevel)
+                    width: Math.max(0, (parent.width - root.ps(2) - 4) * root.batteryLevel)
                     height: parent.height - 4
                     radius: 1
                     color: root.batteryLevel < 0.2 ? "#d94a3d" : "#37b24d"
@@ -1452,7 +1529,7 @@ BarWidget {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: nowText.implicitHeight + Style.space(20)
+                height: nowText.implicitHeight + root.ps(20)
 
                 Rectangle {
                   anchors.fill: parent
@@ -1468,8 +1545,8 @@ BarWidget {
                   anchors.left: parent.left
                   anchors.right: parent.right
                   anchors.bottom: parent.bottom
-                  anchors.margins: Style.space(9)
-                  spacing: Style.space(3)
+                  anchors.margins: root.ps(9)
+                  spacing: root.ps(3)
 
                   Text {
                     width: parent.width
@@ -1478,7 +1555,7 @@ BarWidget {
                     text: strings.t("empty.nothing")
                     color: "#ffffff"
                     font.family: root.ipodFont
-                    font.pixelSize: Style.font.body
+                    font.pixelSize: root.fontPx(Style.font.body)
                     font.bold: true
                     elide: Text.ElideRight
                   }
@@ -1491,7 +1568,7 @@ BarWidget {
                     text: strings.t("empty.hint")
                     color: "#bfffffff"
                     font.family: root.ipodFont
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fontPx(Style.font.caption)
                     elide: Text.ElideRight
                   }
                   Text {
@@ -1501,7 +1578,7 @@ BarWidget {
                     text: root.title
                     color: "#ffffff"
                     font.family: root.ipodFont
-                    font.pixelSize: Style.font.body
+                    font.pixelSize: root.fontPx(Style.font.body)
                     font.bold: true
                     elide: Text.ElideRight
                   }
@@ -1512,7 +1589,7 @@ BarWidget {
                     text: root.artist !== "" ? root.artist : root.album
                     color: "#c8ffffff"
                     font.family: root.ipodFont
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fontPx(Style.font.caption)
                     elide: Text.ElideRight
                   }
 
@@ -1520,9 +1597,9 @@ BarWidget {
                   Item {
                     id: progressWrap
                     width: parent.width
-                    height: Style.space(8) + trackFill.headroom
+                    height: root.ps(8) + trackFill.headroom
                     // The bar's middle. Blocks stand above it, so it sits low.
-                    readonly property real axis: height - Style.space(8) / 2
+                    readonly property real axis: height - root.ps(8) / 2
                     visible: root.hasTrack && root.trackLength > 0
                     opacity: root.showingVolume ? 0 : 1
 
@@ -1531,7 +1608,7 @@ BarWidget {
                       anchors.left: parent.left
                       anchors.right: parent.right
                       y: Math.round(progressWrap.axis - height / 2)
-                      height: Style.space(4)
+                      height: root.ps(4)
                       radius: height / 2
                       color: "#44ffffff"
 
@@ -1539,6 +1616,7 @@ BarWidget {
                         id: trackFill
                         anchors.fill: parent
                         mode: root.visualizer
+                        zoom: root.zoom
                         fraction: root.trackLength > 0 ? root.displayPos / root.trackLength : 0
                         playing: root.isPlaying
                         shown: root.popupOpen && root.screenName === "now" && progressWrap.visible
@@ -1554,7 +1632,7 @@ BarWidget {
 
                     Rectangle {
                       visible: root.canSeek
-                      width: (seekArea.containsMouse || root.scrubbing) ? Style.space(8) : Style.space(6)
+                      width: (seekArea.containsMouse || root.scrubbing) ? root.ps(8) : root.ps(6)
                       height: width
                       radius: width / 2
                       color: "#ffffff"
@@ -1566,8 +1644,8 @@ BarWidget {
                     MouseArea {
                       id: seekArea
                       anchors.fill: parent
-                      anchors.topMargin: -Style.space(6)
-                      anchors.bottomMargin: -Style.space(6)
+                      anchors.topMargin: -root.ps(6)
+                      anchors.bottomMargin: -root.ps(6)
                       hoverEnabled: true
                       enabled: root.canSeek && !root.showingVolume
                       cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -1603,7 +1681,7 @@ BarWidget {
                       text: SafeText.clock(root.displayPos)
                       color: "#c8ffffff"
                       font.family: root.ipodFont
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.fontPx(Style.font.caption)
                     }
                     Text {
                       anchors.right: parent.right
@@ -1612,7 +1690,7 @@ BarWidget {
                       text: "-" + SafeText.clock(Math.max(0, root.trackLength - root.displayPos))
                       color: "#c8ffffff"
                       font.family: root.ipodFont
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.fontPx(Style.font.caption)
                     }
                   }
                 }
@@ -1627,20 +1705,20 @@ BarWidget {
                     var middle = progressWrap.visible ? progressWrap.y + progressWrap.axis : line.y + line.height / 2
                     return Math.round(nowText.y + middle - height / 2)
                   }
-                  spacing: Style.space(6)
+                  spacing: root.ps(6)
                   visible: root.showingVolume
                   Text {
                     id: volIcon
                     textFormat: Text.PlainText
                     text: root.volumeGlyph
                     color: "#ffffff"
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fontPx(Style.font.caption)
                     font.family: root.iconFont
                     anchors.verticalCenter: parent.verticalCenter
                   }
                   Rectangle {
-                    width: Math.max(20, parent.width - volIcon.implicitWidth - volPct.implicitWidth - Style.space(12))
-                    height: Style.space(5)
+                    width: Math.max(20, parent.width - volIcon.implicitWidth - volPct.implicitWidth - root.ps(12))
+                    height: root.ps(5)
                     radius: height / 2
                     color: "#44ffffff"
                     anchors.verticalCenter: parent.verticalCenter
@@ -1657,7 +1735,7 @@ BarWidget {
                     text: Math.round(root.outputLevel * 100) + "%"
                     color: "#d9ffffff"
                     font.family: root.ipodFont
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fontPx(Style.font.caption)
                     anchors.verticalCenter: parent.verticalCenter
                   }
                 }
@@ -1730,21 +1808,21 @@ BarWidget {
                       Text {
                         id: rowLabel
                         anchors.left: parent.left
-                        anchors.leftMargin: Style.space(8)
+                        anchors.leftMargin: root.ps(8)
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - Style.space(14) - (rowSub.visible ? rowSub.width + Style.space(6) : 0) - (rowChevron.visible ? Style.space(12) : 0)
+                        width: parent.width - root.ps(14) - (rowSub.visible ? rowSub.width + root.ps(6) : 0) - (rowChevron.visible ? root.ps(12) : 0)
                         textFormat: Text.PlainText
                         text: SafeText.plain(modelData.label, 160)
                         color: parent.here ? root.menuInk : (modelData.kind === "none" ? "#8a8d94" : "#1a1c20")
                         font.family: modelData.fontFamily ? modelData.fontFamily : root.ipodFont
-                        font.pixelSize: Style.font.caption
+                        font.pixelSize: root.fontPx(Style.font.caption)
                         font.bold: parent.here
                         elide: Text.ElideRight
                       }
                       Text {
                         id: rowSub
                         anchors.right: rowChevron.visible ? rowChevron.left : parent.right
-                        anchors.rightMargin: Style.space(5)
+                        anchors.rightMargin: root.ps(5)
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, parent.width * 0.42)
                         visible: text !== ""
@@ -1752,21 +1830,21 @@ BarWidget {
                         text: modelData.sub ? SafeText.plain(modelData.sub, 48) : ""
                         color: parent.here ? root.menuInk : "#7a7d84"
                         font.family: root.ipodFont
-                        font.pixelSize: Style.font.caption
+                        font.pixelSize: root.fontPx(Style.font.caption)
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignRight
                       }
                       Text {
                         id: rowChevron
                         anchors.right: parent.right
-                        anchors.rightMargin: Style.space(6)
+                        anchors.rightMargin: root.ps(6)
                         anchors.verticalCenter: parent.verticalCenter
                         visible: modelData.kind === "open" || modelData.kind === "output"
                         textFormat: Text.PlainText
                         text: "›"
                         color: parent.here ? root.menuInk : "#8a8d94"
                         font.family: root.ipodFont
-                        font.pixelSize: Style.font.body
+                        font.pixelSize: root.fontPx(Style.font.body)
                         font.bold: true
                       }
                       MouseArea {
@@ -1787,7 +1865,7 @@ BarWidget {
                   anchors.right: parent.right
                   anchors.top: parent.top
                   anchors.bottom: parent.bottom
-                  width: root.currentItems.length > root.menuRows ? Style.space(6) : 0
+                  width: root.currentItems.length > root.menuRows ? root.ps(6) : 0
                   color: "#e6e8ec"
                   visible: width > 0
                   Rectangle {
@@ -1795,7 +1873,7 @@ BarWidget {
                     x: 1
                     radius: 2
                     color: Commons.Color.accent
-                    height: Math.max(Style.space(12), parent.height * root.menuRows / Math.max(1, root.currentItems.length))
+                    height: Math.max(root.ps(12), parent.height * root.menuRows / Math.max(1, root.currentItems.length))
                     y: (parent.height - height) * root.topIndex / Math.max(1, root.currentItems.length - root.menuRows)
                   }
                 }
@@ -1829,7 +1907,7 @@ BarWidget {
           Wheel {
             id: clickWheel
             anchors.centerIn: parent
-            diameter: Math.max(Style.space(112), Math.min(parent.width - Style.space(42), parent.height - Style.space(26)))
+            diameter: Math.max(root.ps(112), Math.min(parent.width - root.ps(42), parent.height - root.ps(26)))
             fontFamily: root.ipodFont
             shellColor: root.shellColor
             onClickedZone: function(zone) { root.onWheelZone(zone) }
@@ -1844,22 +1922,47 @@ BarWidget {
           anchors.left: parent.left
           anchors.top: parent.top
           anchors.bottom: parent.bottom
-          width: Style.space(16)
+          width: root.ps(16)
           z: 6
         }
         PlaceDragArea {
           anchors.right: parent.right
           anchors.top: parent.top
           anchors.bottom: parent.bottom
-          width: Style.space(16)
+          width: root.ps(16)
           z: 6
         }
         PlaceDragArea {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.top: parent.top
-          height: Style.space(16)
+          height: root.ps(16)
           z: 6
+        }
+
+        // The four corners resize it, with the opposite corner held still.
+        Repeater {
+          model: [[-1, -1], [1, -1], [-1, 1], [1, 1]]
+          MouseArea {
+            id: grip
+            required property var modelData
+            readonly property int cx: modelData[0]
+            readonly property int cy: modelData[1]
+            x: cx < 0 ? 0 : parent.width - width
+            y: cy < 0 ? 0 : parent.height - height
+            width: root.ps(20)
+            height: width
+            z: 7
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            cursorShape: cx === cy ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+            onPressed: function(mouse) { root.beginPlaceDrag(grip, mouse) }
+            onPositionChanged: function(mouse) { root.updateResize(grip, mouse, cx, cy) }
+            onReleased: root.endResize(cx, cy)
+            onCanceled: root.endResize(cx, cy)
+            onDoubleClicked: root.resetSize(cx, cy)
+          }
         }
       }
     }

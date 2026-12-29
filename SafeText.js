@@ -194,6 +194,31 @@ function clampBody(x, y, screenW, screenH, bodyW, bodyH, margin) {
   }
 }
 
+// ClickWheel's size setting, in percent of the standard size.
+var SIZE_MIN = 70
+var SIZE_MAX = 250
+
+function sizePercent(value) {
+  var n = Number(value)
+  if (value === null || value === "" || !isFinite(n) || n <= 0) return 100
+  return Math.max(SIZE_MIN, Math.min(SIZE_MAX, n))
+}
+
+// The nearest allowed size whose body, baseW by baseH at 100, fits the room.
+// Room too small for the minimum still gets the minimum.
+function fitPercent(percent, roomW, roomH, baseW, baseH) {
+  var fit = Math.min(Number(roomW) / baseW, Number(roomH) / baseH) * 100
+  var n = sizePercent(percent)
+  return isFinite(fit) ? Math.max(SIZE_MIN, Math.min(n, fit)) : n
+}
+
+// The size a corner drag asks for. outX and outY point away from the body;
+// the drag is measured along the diagonal, so either direction alone works.
+function dragPercent(percent, bodyW, bodyH, outX, outY) {
+  var grown = 1 + (outX * bodyW + outY * bodyH) / (bodyW * bodyW + bodyH * bodyH)
+  return Math.max(SIZE_MIN, Math.min(SIZE_MAX, percent * grown))
+}
+
 function playerKey(player) {
   if (!player) return ""
   return String(player.dbusName || player.desktopEntry || player.identity || "")
@@ -312,6 +337,9 @@ if (typeof module !== "undefined") {
     parsePlace: parsePlace,
     placeDocument: placeDocument,
     clampBody: clampBody,
+    sizePercent: sizePercent,
+    fitPercent: fitPercent,
+    dragPercent: dragPercent,
     playerKey: playerKey,
     isProxyPlayer: isProxyPlayer,
     orderedPlayers: orderedPlayers,

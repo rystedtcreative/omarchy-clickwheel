@@ -11,6 +11,9 @@ Item {
 
   property string mode: "None"
   property real fraction: 0
+  // ClickWheel's size, as a multiple of the standard one.
+  property real zoom: 1
+  function sp(px) { return Math.max(1, Math.round(Style.spaceReal(px) * zoom)) }
   property bool playing: false
   // The popup is open with the bar in view.
   property bool shown: false
@@ -25,8 +28,8 @@ Item {
   readonly property real energy: motion.energy
   readonly property bool moves: shown && mode !== "None" && !Style.reduceMotion
 
-  readonly property int blockSize: Math.max(2, Style.space(2))
-  readonly property int columnWidth: Math.max(3, Style.space(4))
+  readonly property int blockSize: Math.max(2, sp(2))
+  readonly property int columnWidth: Math.max(3, sp(4))
   readonly property int columnStep: columnWidth + 1
   readonly property int columnCount: pulse ? Math.max(0, Math.floor(width / columnStep)) : 0
   // Room the blocks need above the bar.
@@ -37,9 +40,9 @@ Item {
   property real drift: 0
 
   // Aurora's curtain: rays this far apart, reaching at most `drop` below the bar.
-  readonly property int rayStep: Math.max(3, Style.space(4))
+  readonly property int rayStep: Math.max(3, sp(4))
   readonly property int rayCount: aurora ? Math.ceil(width / rayStep) : 0
-  readonly property int drop: Style.space(30)
+  readonly property int drop: sp(30)
   property real presence: 0
   property real time: 0
   property var rays: []

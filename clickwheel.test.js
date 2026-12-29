@@ -69,6 +69,18 @@ assert.equal(SafeText.placeDocument("[]", "", 0.2, 0.2), null)
 assert.deepEqual(SafeText.clampBody(-40, 9000, 1600, 900, 200, 400, 8), { x: 8, y: 492 })
 assert.deepEqual(SafeText.clampBody(100, 40, 1600, 900, 200, 400, 8), { x: 100, y: 40 })
 
+for (const bad of [undefined, null, "", "big", 0, -20, Infinity]) assert.equal(SafeText.sizePercent(bad), 100)
+assert.equal(SafeText.sizePercent("140"), 140)
+assert.equal(SafeText.sizePercent(10), 70)
+assert.equal(SafeText.sizePercent(900), 250)
+assert.equal(SafeText.fitPercent(200, 1600, 900, 254, 438), 200)
+assert.equal(SafeText.fitPercent(250, 1600, 876, 254, 438), 200)
+assert.equal(SafeText.fitPercent(100, 1600, 200, 254, 438), 70)
+assert.equal(SafeText.dragPercent(100, 254, 438, 254, 438), 200)
+assert.equal(SafeText.dragPercent(120, 254, 438, 0, 0), 120)
+assert.ok(SafeText.dragPercent(100, 254, 438, 40, 0) > 100)
+assert.equal(SafeText.dragPercent(100, 254, 438, -900, -900), 70)
+
 const mprisSpotify = { dbusName: "org.mpris.MediaPlayer2.spotify", desktopEntry: "spotify", identity: "Spotify", trackTitle: "Track A", trackArtist: "Artist A", isPlaying: false }
 const mprisBrowser = { dbusName: "org.mpris.MediaPlayer2.chromium.instance1", desktopEntry: "chromium", identity: "Chromium", trackTitle: "Track B", trackArtist: "Artist B", isPlaying: true }
 const mprisProxy = { dbusName: "org.mpris.MediaPlayer2.playerctld", desktopEntry: "playerctld", identity: "playerctld", trackTitle: "Track B", trackArtist: "Artist B", isPlaying: true }

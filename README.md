@@ -34,6 +34,7 @@ Full-resolution recordings: [`assets/demo.mp4`](assets/demo.mp4) · [`assets/vol
 - **Remote artwork is off by default** — Covers served as `http` or `https` URLs are not requested until you turn on **Remote artwork** in Settings. When that setting is on, ClickWheel contacts the cover URL supplied by the media player, decodes a bounded local copy, and uses that copy for both the screen and Dynamic Color. The first time a player offers a remote cover, the screen explains that the setting is off.
 - **Players & Recently Played** — Switch between active MPRIS players, browse your last 20 played tracks, seek back 15s / ahead 30s (or click/drag directly on the progress bar), and jump to Omarchy's audio output panel.
 - **Draggable & persistent placement** — Drag ClickWheel by its status bar or metallic bezel to place it anywhere on the screen; it remembers its position per monitor.
+- **Resizable** — Drag any corner to make ClickWheel smaller or larger, from 70% to 250% or as far as the screen allows. Text and the wheel are redrawn at each size, so they stay sharp. Double-click a corner to return to the standard size.
 - **Always on Top mode** — Keep ClickWheel pinned above other windows until you dismiss it from the bar or with a keybinding.
 - **Selectable retro & system fonts** — Defaults to bundled **Chicago LFL** (`ChicagoFLF`, public domain), with bundled **OpenMono Kinky** and **Omarchy System** (tracks your current Omarchy system font) available under **Settings → Font**, each previewed in its own typeface.
 - **Visualizers** — Off by default. Under **Settings → Visualizer**, **Pulse** stands equalizer-style blocks on the progress bar, and **Aurora** hangs drifting northern lights below it in three colors from the album art (or from your theme when Dynamic Color is off or there is no cover). Both follow the overall loudness of your default audio output, so other sounds move them too, and they run only while music plays with Now Playing open.
@@ -88,13 +89,15 @@ Supported IPC actions: `open`, `close`, `show`, `hide`, `toggle`, `press <menu|p
 | Circular drag / scroll on wheel | Adjust system volume (Now Playing) or scroll menu items |
 | Click / drag progress bar | Seek within the current track (when supported by the player) |
 | Drag status bar or outer bezel | Reposition ClickWheel on the current monitor |
+| Drag a corner | Resize ClickWheel |
+| Double-click a corner | Return to the standard size |
 
 ## Settings
 
 Settings can be toggled directly inside ClickWheel under **MENU → Settings**, or configured in `~/.config/omarchy/shell.json`:
 
 ```json
-{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL", "visualizer": "None" }
+{ "id": "io.github.rystedtcreative.clickwheel", "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL", "visualizer": "None", "size": 100 }
 ```
 
 | Key | Type | Default | Description |
@@ -104,6 +107,7 @@ Settings can be toggled directly inside ClickWheel under **MENU → Settings**, 
 | `alwaysOnTop` | boolean | `false` | Keep ClickWheel open until dismissed from the bar or keybinding |
 | `font` | enum | `"Chicago LFL"` | Display typeface: `"Chicago LFL"` (bundled), `"OpenMono Kinky"`, or `"Omarchy System"` |
 | `visualizer` | enum | `"None"` | Progress bar animation: `"None"`, `"Pulse"`, or `"Aurora"` |
+| `size` | integer | `100` | Size in percent of the standard size, from `70` to `250`; shared by all monitors |
 
 ## Dependencies
 

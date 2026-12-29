@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.rystedtcreative.clickwheel",
   "name": "ClickWheel",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "rystedtcreative",
   "license": "MIT",
   "description": "A nostalgic now playing widget for Omarchy: a bar readout and click-wheel popup for playback, volume, players, and recent tracks.",
@@ -14,7 +14,7 @@
     "category": "Media",
     "allowMultiple": false,
     "defaultSection": "centerEnd",
-    "defaults": { "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL", "visualizer": "None" },
+    "defaults": { "dynamicColor": true, "remoteArtwork": false, "alwaysOnTop": false, "font": "Chicago LFL", "visualizer": "None", "size": 100 },
     "schema": [
       {
         "key": "dynamicColor",
@@ -47,6 +47,15 @@
         "label": "Visualizer",
         "options": ["None", "Pulse", "Aurora"],
         "defaultValue": "None"
+      },
+      {
+        "key": "size",
+        "type": "integer",
+        "label": "ClickWheel size (percent)",
+        "min": 70,
+        "max": 250,
+        "step": 5,
+        "defaultValue": 100
       }
     ]
   }
